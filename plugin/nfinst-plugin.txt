@@ -1,6 +1,6 @@
 <!-- [KANO_PLUGIN_START] 新面孔UI一键在线安装 -->
 <!-- [KANO_META] sid=新面孔UI一键在线安装;v=0.0.0 -->
-<!-- @plugin-ver:v0.4.6.2   @compat:0.3.x,1.0.19,1.0.21,1.0.22
+<!-- @plugin-ver:v0.4.6.3   @compat:0.3.x,1.0.19,1.0.21,1.0.22
      新面孔UI一键在线安装（完全公开版，无需授权码）。
      直接从公开 GitHub 仓库下载源码归档并运行包内 install.sh --update。
      不再有任何授权码输入框、授权服务器校验、下载签名或一机一码绑定。 -->
@@ -66,7 +66,7 @@
         `https://codeload.github.com/${REPO}/tar.gz/refs/heads/${BRANCH}`,
         `https://gh-proxy.com/https://github.com/${REPO}/archive/refs/heads/${BRANCH}.tar.gz`
     ]
-    // 版本比较（v0.4.6.2：多源汇总时用来取最高版本）
+    // 版本比较（v0.4.6.3：多源汇总时用来取最高版本）
     const verNewer = (a, b) => {
         const pa = String(a || '').replace(/^v/, '').split('.').map(Number)
         const pb = String(b || '').replace(/^v/, '').split('.').map(Number)
@@ -120,7 +120,7 @@
     </div>
     <div class="ni-note">
       <div class="ni-note-t">更新说明</div>
-      <div class="ni-note-c">v0.4.6.2：WiFi 休眠判定放宽——除「无客户端」外，常连设备连续无实际流量（逐 Station 收发字节差分，滤掉保活心跳）也算空闲，到点自动关 WiFi + 断移动数据，亮屏 / 按电源键 / 插 USB 唤醒，解决常连设备整夜拦休眠掉电；含 v0.4.6.1 双击亮屏持久化禁用（nodtap 标记，重装不复活）、v0.4.6 电源菜单「重启至 OpenWrt」与多源版本检查取最高。</div>
+      <div class="ni-note-c">v0.4.6.3：修复屏幕「一键更新」下载失败（已收 0 字节）——归档源改为 chunked 传输不再返回 Content-Length，现退化为整包直下；含 v0.4.6.2 休眠判定放宽（常连但无实际流量也算空闲）、v0.4.6.1 双击亮屏持久化禁用（nodtap）、v0.4.6 电源菜单「重启至 OpenWrt」与多源版本检查。</div>
     </div>
     <div class="ni-btns">
       <button class="ni-btn pri" id="ni_go">一键在线安装</button>

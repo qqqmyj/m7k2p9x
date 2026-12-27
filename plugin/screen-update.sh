@@ -456,7 +456,27 @@ dl_chunked() {   # $1=url $2=out $3=total(可空) $4=文案前缀(可空)
         case "$_h" in ''|*[!0-9]*) _h=0 ;; esac
         _t=$_h
     fi
-    [ "$_t" -gt 0 ] || return 2
+    # 【v0.4.6.3 修复】codeload / gh-proxy 现用 chunked 传输，HEAD 不再返回
+    # Content-Length，且忽略 Range 直接回整包。拿不到长度时退化成整包直下
+    # （与在线安装插件同款），否则旧逻辑直接 return 2 会显示「已收 0 字节」。
+    if [ "$_t" -le 0 ]; then
+        _try=0
+        while [ "$_try" -lt 3 ]; do
+            _try=$((_try + 1))
+            rm -f "$_o"
+            curl -skSL --connect-timeout 10 -m 240 -o "$_o" "$_u" 2>/dev/null
+            _sz=$(stat -c %s "$_o" 2>/dev/null || echo 0)
+            case "$_sz" in ''|*[!0-9]*) _sz=0 ;; esac
+            if [ "$_sz" -gt 100000 ] && gzip -t "$_o" 2>/dev/null; then
+                st_set dl "$_tag 完成（$((_sz / 1048576)).$(( (_sz % 1048576) * 10 / 1048576 ))MB）"
+                bake
+                return 0
+            fi
+            [ "$_try" -lt 3 ] && sleep 2
+        done
+        rm -f "$_o"
+        return 7
+    fi
     _seg=524288
     _have=$(stat -c %s "$_o" 2>/dev/null || echo 0)
     case "$_have" in ''|*[!0-9]*) _have=0 ;; esac
