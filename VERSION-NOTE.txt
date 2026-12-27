@@ -10,6 +10,11 @@ U60Pro新面孔 v0.4.6.9（省电页新增「夜间深度省电」+ 可设断网
   起止小时相同 = 全天生效；开始 > 结束 跨零点按夜间区间计算。
   时段存 /data/.nf-deepsleep-win，开关与时段都在 /data 下，升级/重装不丢。
 - 【安装】install.sh 的 PANEL-ONLY 铺放清单加入 power.html，增量安装也会更新该页。
+- 【默认禁用双击亮屏】install.sh 在 PANEL-ONLY / 整装 / 全新安装 / 回滚各路径
+  检测到设备没有 nodtap 标记时自动创建 $D/nodtap，随后 chmod -x dtap 并停掉
+  在跑的 dtap 进程（日志 NODTAP-DEFAULT / DTAP-DISABLED），新装与升级后默认
+  不再双击亮屏；想恢复需手动删除 /data/plugins/u60pro-devui/nodtap 并
+  chmod +x dtap（或重装时先放回该标记之外的方式）。
 - 【桥接】screen-update.sh 监听 act:nfdeep:toggle 与 act:nfdeep:sh|eh:d|u；
   每 20 秒同步页面开关与时间显示（内容不变不写页，避免反复写 flash）。
 - nf-install.js 与 nfinst-plugin.txt 两份同步更新，@plugin-ver 为 v0.4.6.9，

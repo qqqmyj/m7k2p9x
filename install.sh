@@ -1547,7 +1547,10 @@ do_restore() {
     cp -a "$R" "$D" || return 1
     mkdir -p /data/plugins
     [ -f "$SV/devui.conf" ] && cp -f "$SV/devui.conf" "$D/devui.conf" 2>/dev/null
-    [ -f "$SV/nodtap" ] && { cp -f "$SV/nodtap" "$D/nodtap" 2>/dev/null; chmod -x "$D/dtap" 2>/dev/null; }
+    [ -f "$SV/nodtap" ] && cp -f "$SV/nodtap" "$D/nodtap" 2>/dev/null
+    # 【默认禁用】回滚后若仍无 nodtap 标记，同样自动补上并去掉 dtap 执行位
+    [ -f "$D/nodtap" ] || { : > "$D/nodtap" 2>/dev/null; say "NODTAP-DEFAULT 已默认禁用双击亮屏（回滚后自动创建）"; }
+    [ -f "$D/nodtap" ] && chmod -x "$D/dtap" 2>/dev/null
     [ -f "$SV/usb-traffic.state" ] && cp -f "$SV/usb-traffic.state" "$D/usb-traffic.state" 2>/dev/null
     if [ -d "$SV/datad-data" ]; then mkdir -p "$D/datad/data"; cp -a "$SV/datad-data/." "$D/datad/data/" 2>/dev/null || true; fi
     if [ -d "$SV/wallpapers" ]; then
@@ -1826,7 +1829,10 @@ if [ "$PANEL_ONLY" = "1" ]; then
     # 只补二进制本体；rc.local 自启段由 install-autostart.sh 负责。
     # 【nodtap 持久化禁用】$D/nodtap 存在 = 用户要求禁用双击亮屏：
     # 不给执行权限并停掉在跑的 dtap，之后任何重装/升级都不会让它复活；
-    # 删除 $D/nodtap 后再重装即可恢复。
+    # 【默认禁用】安装时如果没有 nodtap 标记，自动创建（出厂默认禁用双击亮屏）。
+    if [ ! -f "$D/nodtap" ]; then
+        : > "$D/nodtap" 2>/dev/null && say "NODTAP-DEFAULT 已默认禁用双击亮屏（自动创建 nodtap 标记）"
+    fi
     if [ -f "$D/nodtap" ]; then
         chmod -x "$D/dtap" 2>/dev/null
         _dp=$(cat /tmp/u60-dtap.pid 2>/dev/null)
@@ -1976,6 +1982,10 @@ else
         if [ -f "$BAK/nodtap" ]; then
             cp -f "$BAK/nodtap" "$N/nodtap" 2>/dev/null && say "KEEP-NODTAP 已保留双击亮屏禁用标记"
         fi
+        # 【默认禁用】老设备没有 nodtap 标记时，整装后同样自动补上
+        if [ ! -f "$N/nodtap" ]; then
+            : > "$N/nodtap" 2>/dev/null && say "NODTAP-DEFAULT 已默认禁用双击亮屏（自动创建 nodtap 标记）"
+        fi
         [ -f "$BAK/devui.conf" ] && cp -f "$BAK/devui.conf" "$N/devui.conf"
         [ -f "$BAK/usb-traffic.state" ] && cp -f "$BAK/usb-traffic.state" "$N/usb-traffic.state"
         [ -d "$BAK/datad/data" ] && { mkdir -p "$N/datad/data"; cp -a "$BAK/datad/data/." "$N/datad/data/" 2>/dev/null || true; }
@@ -1997,6 +2007,11 @@ else
                 [ -f "$N/wallpapers/$bn" ] || { cp -f "$b" "$N/wallpapers/$bn"; say "KEEP-USER-WALLPAPER $bn"; }
             done
         fi
+    fi
+
+    # 【默认禁用】全新安装（无旧目录）时 $HAVE_OLD=0，上面分支不执行，这里补创建 nodtap
+    if [ ! -f "$N/nodtap" ]; then
+        : > "$N/nodtap" 2>/dev/null && say "NODTAP-DEFAULT 已默认禁用双击亮屏（自动创建 nodtap 标记）"
     fi
 
     # ── 5. 原子切换（不停屏）──

@@ -141,7 +141,7 @@
       <div class="ni-note-t">更新说明</div>
       <div class="ni-note-c">
         <div class="ni-log">
-          <div class="ni-log-i top"><span class="v">v0.4.6.9</span><span class="d">新增夜间深度省电（可设时段）</span></div>
+          <div class="ni-log-i top"><span class="v">v0.4.6.9</span><span class="d">夜间深度省电；默认禁用双击亮屏</span></div>
           <div class="ni-log-i"><span class="v">v0.4.6.8</span><span class="d">新增本地安装包；更新说明重排折叠</span></div>
           <div class="ni-more" id="ni_more">
             <div class="ni-more-t" id="ni_more_t"><span class="lbl"><span id="ni_more_x">更早版本</span><span class="ar"></span></span></div>
