@@ -1,6 +1,6 @@
 <!-- [KANO_PLUGIN_START] 新面孔UI一键在线安装 -->
 <!-- [KANO_META] sid=新面孔UI一键在线安装;v=0.0.0 -->
-<!-- @plugin-ver:v0.4.6.10   @compat:0.3.x,1.0.19,1.0.21,1.0.22
+<!-- @plugin-ver:v0.4.6.11   @compat:0.3.x,1.0.19,1.0.21,1.0.22
      新面孔UI一键在线安装（完全公开版，无需授权码）。
      直接从公开 GitHub 仓库下载源码归档并运行包内 install.sh --update。
      不再有任何授权码输入框、授权服务器校验、下载签名或一机一码绑定。 -->
@@ -129,7 +129,7 @@
   <div class="ni-card">
     <div class="ni-hd">
       <span class="ni-ic">⬇</span>
-      <span class="ni-tt"><span class="t">新面孔UI一键在线安装</span><span class="s">公开源 · 无需授权码</span></span>
+      <span class="ni-tt"><span class="t">新面孔UI一键在线安装</span><span class="s">闲鱼:爱哭小鬼授权</span></span>
       <span class="ni-badge" id="ni_badge"><span class="dot"></span><span id="ni_badge_t">检测中</span></span>
     </div>
     <div class="ni-rows">
@@ -140,13 +140,14 @@
       <div class="ni-note-t">更新说明</div>
       <div class="ni-note-c">
         <div class="ni-log">
-          <div class="ni-log-i top"><span class="v">v0.4.6.10</span><span class="d">更早版本默认折叠，点「更早版本」展开</span></div>
+          <div class="ni-log-i top"><span class="v">v0.4.6.11</span><span class="d">卡片副标题改为「闲鱼:爱哭小鬼授权」</span></div>
+          <div class="ni-log-i"><span class="v">v0.4.6.10</span><span class="d">更早版本默认折叠，点「更早版本」展开</span></div>
           <div class="ni-log-i"><span class="v">v0.4.6.9</span><span class="d">更早版本逐条分列，整列对齐</span></div>
           <div class="ni-log-i"><span class="v">v0.4.6.8</span><span class="d">更新说明改为按版本分条排版</span></div>
-          <div class="ni-log-i"><span class="v">v0.4.6.7</span><span class="d">修复「重启至 OpenWrt」点击无反应</span></div>
           <div class="ni-more" id="ni_more">
             <div class="ni-more-t" id="ni_more_t"><span class="lbl"><span id="ni_more_x">更早版本</span><span class="ar"></span></span></div>
             <div class="ni-more-b">
+              <div class="ni-log-i old"><span class="v">v0.4.6.7</span><span class="d">修复「重启至 OpenWrt」点击无反应</span></div>
               <div class="ni-log-i old"><span class="v">v0.4.6.6</span><span class="d">整装升级保留 nodtap 标记</span></div>
               <div class="ni-log-i old"><span class="v">v0.4.6.5</span><span class="d">「游戏加速」开关移入 WiFi 设置页</span></div>
               <div class="ni-log-i old"><span class="v">v0.4.6.4</span><span class="d">游戏加速改用本地 Game_mode QoS</span></div>
