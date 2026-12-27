@@ -1,6 +1,6 @@
 <!-- [KANO_PLUGIN_START] 新面孔UI一键在线安装 -->
 <!-- [KANO_META] sid=新面孔UI一键在线安装;v=0.0.0 -->
-<!-- @plugin-ver:v0.4.6.8   @compat:0.3.x,1.0.19,1.0.21,1.0.22
+<!-- @plugin-ver:v0.4.6.9   @compat:0.3.x,1.0.19,1.0.21,1.0.22
      新面孔UI一键在线安装（完全公开版，无需授权码）。
      直接从公开 GitHub 仓库下载源码归档并运行包内 install.sh --update。
      不再有任何授权码输入框、授权服务器校验、下载签名或一机一码绑定。 -->
@@ -48,12 +48,14 @@
 #NFINST_root .ni-note-c{word-break:break-word}
 #NFINST_root .ni-log{display:flex;flex-direction:column;gap:5px}
 #NFINST_root .ni-log-i{display:flex;align-items:flex-start;gap:6px}
-#NFINST_root .ni-log-i .v{flex:0 0 auto;font-size:10px;font-weight:700;line-height:15px;padding:0 5px;border-radius:5px;color:#bcd7ff;background:rgba(79,140,255,.16);border:1px solid rgba(126,178,255,.22);white-space:nowrap}
+#NFINST_root .ni-log-i .v{flex:0 0 auto;width:44px;box-sizing:border-box;text-align:center;font-size:10px;font-weight:700;line-height:15px;padding:0;border-radius:5px;color:#bcd7ff;background:rgba(79,140,255,.16);border:1px solid rgba(126,178,255,.22);white-space:nowrap}
 #NFINST_root .ni-log-i .d{flex:1 1 auto;color:#b9c8da;line-height:15px;word-break:break-word}
 #NFINST_root .ni-log-i.top .v{color:#04121c;background:linear-gradient(135deg,var(--ni-acc),var(--ni-acc2));border-color:transparent}
 #NFINST_root .ni-log-i.top .d{color:#e3edfa}
-#NFINST_root .ni-log-old{display:flex;align-items:flex-start;gap:6px;margin-top:2px;padding-top:6px;border-top:1px dashed rgba(126,178,255,.18);color:#8b9db4;font-size:10.5px;line-height:1.55}
-#NFINST_root .ni-log-old .v{flex:0 0 auto;font-weight:700;color:#93a4b8;white-space:nowrap}
+#NFINST_root .ni-log-sep{display:flex;align-items:center;gap:7px;margin:2px 0 -1px;color:#7f91a8;font-size:9.5px;line-height:12px;letter-spacing:.3px}
+#NFINST_root .ni-log-sep::before,#NFINST_root .ni-log-sep::after{content:"";flex:1 1 auto;height:1px;background:rgba(126,178,255,.16)}
+#NFINST_root .ni-log-i.old .v{font-size:9.5px;line-height:14px;border-radius:4px;color:#8fa1b8;background:rgba(126,178,255,.08);border-color:rgba(126,178,255,.14)}
+#NFINST_root .ni-log-i.old .d{font-size:10.5px;line-height:14px;color:#93a4b8}
 #NFINST_root .ni-msg{margin-top:9px;font-size:11px;color:var(--ni-sub);line-height:1.6;word-break:break-all;min-height:14px}
 #NFINST_root .ni-msg.ok{color:#7ef0c0}
 #NFINST_root .ni-msg.bad{color:#ff9a9a}
@@ -131,11 +133,17 @@
       <div class="ni-note-t">更新说明</div>
       <div class="ni-note-c">
         <div class="ni-log">
-          <div class="ni-log-i top"><span class="v">v0.4.6.8</span><span class="d">更新说明改为按版本分条排版，更新记录更清爽易读</span></div>
-          <div class="ni-log-i"><span class="v">v0.4.6.7</span><span class="d">修复长按电源菜单「重启至 OpenWrt」点了没反应：新增 owrt-tap.sh 触摸旁路</span></div>
-          <div class="ni-log-i"><span class="v">v0.4.6.6</span><span class="d">整装升级保留 nodtap，双击亮屏禁用不再失效</span></div>
-          <div class="ni-log-i"><span class="v">v0.4.6.5</span><span class="d">「游戏加速」开关移入 WiFi 设置页（高铁模式下方）</span></div>
-          <div class="ni-log-old"><span class="v">更早</span><span class="d">v0.4.6.4 本地 Game_mode QoS · v0.4.6.3 修复更新 0 字节下载 · v0.4.6.2 休眠判定放宽 · v0.4.6.1 双击亮屏禁用 · v0.4.6 重启至 OpenWrt</span></div>
+          <div class="ni-log-i top"><span class="v">v0.4.6.9</span><span class="d">更早版本也逐条分列，整列对齐</span></div>
+          <div class="ni-log-i"><span class="v">v0.4.6.8</span><span class="d">更新说明改为按版本分条排版</span></div>
+          <div class="ni-log-i"><span class="v">v0.4.6.7</span><span class="d">修复「重启至 OpenWrt」点击无反应</span></div>
+          <div class="ni-log-i"><span class="v">v0.4.6.6</span><span class="d">整装升级保留 nodtap 标记</span></div>
+          <div class="ni-log-sep">更早版本</div>
+          <div class="ni-log-i old"><span class="v">v0.4.6.5</span><span class="d">「游戏加速」开关移入 WiFi 设置页</span></div>
+          <div class="ni-log-i old"><span class="v">v0.4.6.4</span><span class="d">游戏加速改用本地 Game_mode QoS</span></div>
+          <div class="ni-log-i old"><span class="v">v0.4.6.3</span><span class="d">修复一键在线更新下载 0 字节的问题</span></div>
+          <div class="ni-log-i old"><span class="v">v0.4.6.2</span><span class="d">休眠判定放宽，空闲更易进入省电</span></div>
+          <div class="ni-log-i old"><span class="v">v0.4.6.1</span><span class="d">默认禁用双击亮屏，减少待机耗电</span></div>
+          <div class="ni-log-i old"><span class="v">v0.4.6</span><span class="d">首次加入「重启至 OpenWrt」</span></div>
         </div>
       </div>
     </div>
