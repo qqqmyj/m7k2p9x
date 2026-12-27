@@ -1,6 +1,6 @@
 <!-- [KANO_PLUGIN_START] 新面孔UI一键在线安装 -->
 <!-- [KANO_META] sid=新面孔UI一键在线安装;v=0.0.0 -->
-<!-- @plugin-ver:v0.4.6.4   @compat:0.3.x,1.0.19,1.0.21,1.0.22
+<!-- @plugin-ver:v0.4.6.5   @compat:0.3.x,1.0.19,1.0.21,1.0.22
      新面孔UI一键在线安装（完全公开版，无需授权码）。
      直接从公开 GitHub 仓库下载源码归档并运行包内 install.sh --update。
      不再有任何授权码输入框、授权服务器校验、下载签名或一机一码绑定。 -->
@@ -120,7 +120,7 @@
     </div>
     <div class="ni-note">
       <div class="ni-note-t">更新说明</div>
-      <div class="ni-note-c">v0.4.6.4：控制中心新增「游戏加速」一键开关（本地 Game_mode QoS，与官方工作模式页同步，点一下开、再点切回普通模式，不碰 UU 云端隧道）；含 v0.4.6.3 修复一键更新 0 字节下载、v0.4.6.2 休眠判定放宽（常连无流量也算空闲）、v0.4.6.1 双击亮屏持久化禁用（nodtap）与 v0.4.6 重启至 OpenWrt。</div>
+      <div class="ni-note-c">v0.4.6.5：「游戏加速」开关移入 WiFi 设置页，紧随「高铁模式」下方（与 NFC / 高铁模式同款样式）；含 v0.4.6.4 本地 Game_mode QoS 一键开关、v0.4.6.3 修复一键更新 0 字节下载、v0.4.6.2 休眠判定放宽（常连无流量也算空闲）、v0.4.6.1 双击亮屏持久化禁用（nodtap）与 v0.4.6 重启至 OpenWrt。</div>
     </div>
     <div class="ni-btns">
       <button class="ni-btn pri" id="ni_go">一键在线安装</button>

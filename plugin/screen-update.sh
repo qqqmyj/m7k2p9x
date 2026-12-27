@@ -699,12 +699,12 @@ nf_owrt_menu() {
 
 # ── 游戏加速一键开关（v0.4.6.4，本地 Game_mode QoS，不碰 UU 云端隧道）────
 # 官方屏幕程序本就自带 6 档「工作模式」，其中 Game_mode = 游戏流量优先、延迟更低，
-# 但要进子页点选。这里在控制中心 quick 区加一个「游戏加速」开关卡片，
+# 但要进子页点选。这里在 WiFi 设置页「高铁模式」下方加一条「游戏加速」开关，
 # 一键切 Game_mode / 切回 Nomal_mode，状态取自 uci zwrt_smart_mng.smart_qos.mode，
 # 与「工作模式」子页双向同步（子页改了档位，20 秒内开关状态也跟着变）。
-GAME_HTML="$D/ui/04-control.html"
-GAME_LINE_ON='      <a href="act:gameacc:toggle" class="card tile qkt"><span class="k">游戏加速</span><span class="sw on"><span class="kn"></span></span></a>'
-GAME_LINE_OFF='      <a href="act:gameacc:toggle" class="card tile qkt"><span class="k">游戏加速</span><span class="sw off"><span class="kn"></span></span></a>'
+GAME_HTML="$D/ui/subpages/wifiset.html"
+GAME_LINE_ON='  <div class="card wfentry wfrow"><span class="wfent-tx"><span class="et">游戏加速</span><span class="k">已开启 · 低延迟优先</span></span><a href="act:gameacc:toggle" class="sw on"><span class="kn"></span></a></div>'
+GAME_LINE_OFF='  <div class="card wfentry wfrow"><span class="wfent-tx"><span class="et">游戏加速</span><span class="k">未开启 · 标准模式</span></span><a href="act:gameacc:toggle" class="sw off"><span class="kn"></span></a></div>'
 nf_game_mode() {   # 当前 qos 档位
     uci -q get zwrt_smart_mng.smart_qos.mode 2>/dev/null
 }
