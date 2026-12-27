@@ -21,6 +21,14 @@
   <!--NFDEEP-BEGIN-->
   <div class="card wfentry wfrow"><span class="wfent-tx"><span class="et">夜间深度省电</span><span class="k">已开启 · 无流量断网</span></span><a href="act:nfdeep:toggle" class="sw on"><span class="kn"></span></a></div>
 <!--NFDEEP-END-->
+  <div class="card">
+    <div class="ct">双击亮屏</div>
+    <div class="k">熄屏后连续双击屏幕即可点亮。默认关闭以减少待机耗电；开启后立即生效，重启后保持。开启会稍微增加息屏待机功耗。</div>
+  </div>
+  <!-- 双击亮屏开关：状态由 screen-update.sh 周期同步 -->
+  <!--NFDTAP-BEGIN-->
+  <div class="card wfentry wfrow"><span class="wfent-tx"><span class="et">双击亮屏</span><span class="k">已关闭 · 默认省电</span></span><a href="act:nfdtap:toggle" class="sw off"><span class="kn"></span></a></div>
+<!--NFDTAP-END-->
   {{TOAST}}
 </body>
 </html>

@@ -13,8 +13,12 @@ U60Pro新面孔 v0.4.6.9（省电页新增「夜间深度省电」+ 可设断网
 - 【默认禁用双击亮屏】install.sh 在 PANEL-ONLY / 整装 / 全新安装 / 回滚各路径
   检测到设备没有 nodtap 标记时自动创建 $D/nodtap，随后 chmod -x dtap 并停掉
   在跑的 dtap 进程（日志 NODTAP-DEFAULT / DTAP-DISABLED），新装与升级后默认
-  不再双击亮屏；想恢复需手动删除 /data/plugins/u60pro-devui/nodtap 并
-  chmod +x dtap（或重装时先放回该标记之外的方式）。
+  不再双击亮屏。
+- 【双击亮屏开关】屏幕「省电」页新增「双击亮屏」卡片与开关（默认关闭）：
+  关闭 → 写 nodtap、chmod -x dtap、停掉在跑的 dtap；开启 → 删 nodtap、
+  chmod 755 dtap 并立即拉起 dtap。状态由 nodtap 标记与 dtap 执行位决定，
+  重启后由 install-autostart.sh 按同一判定保持。screen-update.sh 监听
+  act:nfdtap:toggle，启动与每 20 秒同步一次开关状态（内容不变不写页）。
 - 【桥接】screen-update.sh 监听 act:nfdeep:toggle 与 act:nfdeep:sh|eh:d|u；
   每 20 秒同步页面开关与时间显示（内容不变不写页，避免反复写 flash）。
 - nf-install.js 与 nfinst-plugin.txt 两份同步更新，@plugin-ver 为 v0.4.6.9，

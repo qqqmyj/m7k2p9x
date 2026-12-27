@@ -821,6 +821,59 @@ nf_deep_step() {   # $1=sh|eh（开始/结束） $2=±1 小时；循环 0-23
     nf_deep_bake
 }
 
+# ── 双击亮屏开关（屏幕「省电」页，点击 act:nfdtap:toggle）────
+# 状态由 $D/nodtap 标记决定：存在 = 关闭（默认，安装时自动创建）；不存在 = 开启。
+# 关闭：写 nodtap、chmod -x dtap、停掉在跑的 dtap；开启：删 nodtap、chmod 755 dtap、拉起 dtap。
+# 开机自启 install-autostart.sh 同样按 nodtap 判定，重启后保持选择。
+DTAP_HTML="$D/ui/subpages/power.html"
+DTAP_LINE_ON='  <div class="card wfentry wfrow"><span class="wfent-tx"><span class="et">双击亮屏</span><span class="k">已开启 · 双击点亮</span></span><a href="act:nfdtap:toggle" class="sw on"><span class="kn"></span></a></div>'
+DTAP_LINE_OFF='  <div class="card wfentry wfrow"><span class="wfent-tx"><span class="et">双击亮屏</span><span class="k">已关闭 · 默认省电</span></span><a href="act:nfdtap:toggle" class="sw off"><span class="kn"></span></a></div>'
+nf_dtap_on() {   # 0=已开启（无 nodtap 且 dtap 可执行）；1=已关闭
+    [ -f "$D/nodtap" ] && return 1
+    [ -x "$D/dtap" ] || return 1
+    return 0
+}
+nf_dtap_alive() {
+    _dp=$(cat /tmp/u60-dtap.pid 2>/dev/null)
+    [ -n "$_dp" ] && kill -0 "$_dp" 2>/dev/null \
+        && tr '\0' ' ' 2>/dev/null < /proc/$_dp/cmdline | grep -q "dtap"
+}
+nf_dtap_bake() {
+    [ -f "$DTAP_HTML" ] || return 0
+    grep -q '<!--NFDTAP-BEGIN-->' "$DTAP_HTML" 2>/dev/null || return 0
+    if nf_dtap_on; then _tline="$DTAP_LINE_ON"; _tst=on; else _tline="$DTAP_LINE_OFF"; _tst=off; fi
+    _tcur=$(awk '/<!--NFDTAP-BEGIN-->/{f=1;next} /<!--NFDTAP-END-->/{f=0} f && NF{print;exit}' "$DTAP_HTML" 2>/dev/null)
+    [ "$_tcur" = "$_tline" ] && return 0
+    awk -v line="$_tline" '
+        /<!--NFDTAP-BEGIN-->/ { inb=1; print; print line; next }
+        /<!--NFDTAP-END-->/   { inb=0; print; next }
+        { if (!inb) print }
+    ' "$DTAP_HTML" > "$DTAP_HTML.nft.$$" 2>/dev/null \
+        && mv -f "$DTAP_HTML.nft.$$" "$DTAP_HTML" 2>/dev/null \
+        && say "dtap-ui: $_tst"
+    return 0
+}
+nf_dtap_toggle() {
+    if [ -f "$D/nodtap" ]; then
+        rm -f "$D/nodtap" 2>/dev/null
+        chmod 755 "$D/dtap" 2>/dev/null
+        if [ -x "$D/dtap" ] && ! nf_dtap_alive; then
+            nohup "$D/dtap" >/dev/null 2>&1 </dev/null &
+        fi
+        say "dtap: on"
+    else
+        : > "$D/nodtap" 2>/dev/null
+        chmod -x "$D/dtap" 2>/dev/null
+        _dp=$(cat /tmp/u60-dtap.pid 2>/dev/null)
+        if [ -n "$_dp" ] && kill -0 "$_dp" 2>/dev/null \
+           && tr '\0' ' ' 2>/dev/null < /proc/$_dp/cmdline | grep -q "dtap"; then
+            kill "$_dp" 2>/dev/null
+        fi
+        say "dtap: off"
+    fi
+    nf_dtap_bake
+}
+
 quick_check() {
     [ -f "$ST" ] || return 0
     _age=$(( $(date +%s) - $(stat -c %Y "$ST" 2>/dev/null || echo 0) ))
@@ -836,6 +889,7 @@ run() {
     nf_owrt_menu
     nf_game_bake
     nf_deep_bake
+    nf_dtap_bake
     bake
     off=0
     [ -f "$LOG" ] && off=$(wc -c < "$LOG" 2>/dev/null)
@@ -862,7 +916,7 @@ run() {
                 #  2) 日志里是 act=act:nfup:go（act= 前缀 + href 原值）
                 # v0.3.8.53：同时匹配 act:nfup:* 与 act:nfreset:*
                 hit=$(tail -c +$((off + 1)) "$LOG" 2>/dev/null \
-                      | grep -o -e 'act:nfup:[a-z]*' -e 'act:nfreset:[a-z]*' -e 'act:owrt:[a-z]*' -e 'act:gameacc:[a-z]*' -e 'act:nfdeep:[a-z0-9:]*' | tail -n 1)
+                      | grep -o -e 'act:nfup:[a-z]*' -e 'act:nfreset:[a-z]*' -e 'act:owrt:[a-z]*' -e 'act:gameacc:[a-z]*' -e 'act:nfdeep:[a-z0-9:]*' -e 'act:nfdtap:[a-z]*' | tail -n 1)
                 off=$sz
                 case "${hit:-}" in
                     act:nfup:go)         say "tap go";    online_update ;;
@@ -875,12 +929,13 @@ run() {
                     act:nfdeep:sh:u)     say "tap deep+";    nf_deep_step sh 1 ;;
                     act:nfdeep:eh:d)     say "tap deep-";    nf_deep_step eh -1 ;;
                     act:nfdeep:eh:u)     say "tap deep+";    nf_deep_step eh 1 ;;
+                    act:nfdtap:toggle)   say "tap dtap";    nf_dtap_toggle ;;
                     *) : ;;
                 esac
             fi
         fi
         # 每 20 秒刷新一次页面状态（下载/安装可能跑很久，让用户看到进度）
-        if [ $((i % 20)) -eq 0 ]; then bake; nf_owrt_menu; nf_game_bake; nf_deep_bake; fi
+        if [ $((i % 20)) -eq 0 ]; then bake; nf_owrt_menu; nf_game_bake; nf_deep_bake; nf_dtap_bake; fi
     done
 }
 
