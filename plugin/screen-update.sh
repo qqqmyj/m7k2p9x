@@ -697,6 +697,42 @@ nf_owrt_menu() {
     return 0
 }
 
+# ── 游戏加速一键开关（v0.4.6.4，本地 Game_mode QoS，不碰 UU 云端隧道）────
+# 官方屏幕程序本就自带 6 档「工作模式」，其中 Game_mode = 游戏流量优先、延迟更低，
+# 但要进子页点选。这里在控制中心 quick 区加一个「游戏加速」开关卡片，
+# 一键切 Game_mode / 切回 Nomal_mode，状态取自 uci zwrt_smart_mng.smart_qos.mode，
+# 与「工作模式」子页双向同步（子页改了档位，20 秒内开关状态也跟着变）。
+GAME_HTML="$D/ui/04-control.html"
+GAME_LINE_ON='      <a href="act:gameacc:toggle" class="card tile qkt"><span class="k">游戏加速</span><span class="sw on"><span class="kn"></span></span></a>'
+GAME_LINE_OFF='      <a href="act:gameacc:toggle" class="card tile qkt"><span class="k">游戏加速</span><span class="sw off"><span class="kn"></span></span></a>'
+nf_game_mode() {   # 当前 qos 档位
+    uci -q get zwrt_smart_mng.smart_qos.mode 2>/dev/null
+}
+nf_game_bake() {
+    [ -f "$GAME_HTML" ] || return 0
+    grep -q '<!--NFGAME-BEGIN-->' "$GAME_HTML" 2>/dev/null || return 0
+    _gm=$(nf_game_mode)
+    if [ "$_gm" = "Game_mode" ]; then _gline="$GAME_LINE_ON"; else _gline="$GAME_LINE_OFF"; fi
+    _cur=$(awk '/<!--NFGAME-BEGIN-->/{f=1;next} /<!--NFGAME-END-->/{f=0} f && NF{print;exit}' "$GAME_HTML" 2>/dev/null)
+    [ "$_cur" = "$_gline" ] && return 0
+    awk -v line="$_gline" '
+        /<!--NFGAME-BEGIN-->/ { inb=1; print; print line; next }
+        /<!--NFGAME-END-->/   { inb=0; print; next }
+        { if (!inb) print }
+    ' "$GAME_HTML" > "$GAME_HTML.nfg.$$" 2>/dev/null \
+        && mv -f "$GAME_HTML.nfg.$$" "$GAME_HTML" 2>/dev/null \
+        && say "gameacc-ui: $_gm"
+    return 0
+}
+gameacc_toggle() {
+    _gm=$(nf_game_mode)
+    if [ "$_gm" = "Game_mode" ]; then _t=Nomal_mode; else _t=Game_mode; fi
+    say "gameacc: $_gm -> $_t"
+    ubus -t 5 call zwrt_smart_mng.api zte_smart_mng_set_qos_mode "{\"qos_mode\":\"$_t\"}" >> "$PLOG" 2>&1
+    sleep 1
+    nf_game_bake
+}
+
 quick_check() {
     [ -f "$ST" ] || return 0
     _age=$(( $(date +%s) - $(stat -c %Y "$ST" 2>/dev/null || echo 0) ))
@@ -710,6 +746,7 @@ run() {
     say "start pid=$$"
     nf_ws_boot
     nf_owrt_menu
+    nf_game_bake
     bake
     off=0
     [ -f "$LOG" ] && off=$(wc -c < "$LOG" 2>/dev/null)
@@ -736,19 +773,20 @@ run() {
                 #  2) 日志里是 act=act:nfup:go（act= 前缀 + href 原值）
                 # v0.3.8.53：同时匹配 act:nfup:* 与 act:nfreset:*
                 hit=$(tail -c +$((off + 1)) "$LOG" 2>/dev/null \
-                      | grep -o -e 'act:nfup:[a-z]*' -e 'act:nfreset:[a-z]*' -e 'act:owrt:[a-z]*' | tail -n 1)
+                      | grep -o -e 'act:nfup:[a-z]*' -e 'act:nfreset:[a-z]*' -e 'act:owrt:[a-z]*' -e 'act:gameacc:[a-z]*' | tail -n 1)
                 off=$sz
                 case "${hit:-}" in
                     act:nfup:go)         say "tap go";    online_update ;;
                     act:nfup:local)      say "tap local"; local_update ;;
                     act:nfreset:confirm) say "tap factory"; factory_reset_click ;;
                     act:owrt:go)         say "tap owrt";   owrt_switch ;;
+                    act:gameacc:toggle)  say "tap gameacc"; gameacc_toggle ;;
                     *) : ;;
                 esac
             fi
         fi
         # 每 20 秒刷新一次页面状态（下载/安装可能跑很久，让用户看到进度）
-        if [ $((i % 20)) -eq 0 ]; then bake; nf_owrt_menu; fi
+        if [ $((i % 20)) -eq 0 ]; then bake; nf_owrt_menu; nf_game_bake; fi
     done
 }
 
