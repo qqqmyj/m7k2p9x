@@ -1,6 +1,6 @@
 <!-- [KANO_PLUGIN_START] 新面孔UI一键在线安装 -->
 <!-- [KANO_META] sid=新面孔UI一键在线安装;v=0.0.0 -->
-<!-- @plugin-ver:v0.4.6.7   @compat:0.3.x,1.0.19,1.0.21,1.0.22
+<!-- @plugin-ver:v0.4.6.8   @compat:0.3.x,1.0.19,1.0.21,1.0.22
      新面孔UI一键在线安装（完全公开版，无需授权码）。
      直接从公开 GitHub 仓库下载源码归档并运行包内 install.sh --update。
      不再有任何授权码输入框、授权服务器校验、下载签名或一机一码绑定。 -->
@@ -42,9 +42,18 @@
 #NFINST_root .ni-bar{margin-top:10px;height:6px;border-radius:4px;background:rgba(127,127,127,.2);overflow:hidden;display:none}
 #NFINST_root .ni-bar.show{display:block}
 #NFINST_root .ni-bar i{display:block;height:6px;border-radius:4px;width:0;background:linear-gradient(90deg,var(--ni-acc),var(--ni-acc2));transition:width .3s}
-#NFINST_root .ni-note{margin-top:10px;padding:8px 10px;border-radius:9px;background:rgba(79,140,255,.08);border:1px solid var(--ni-line);font-size:11px;line-height:1.65;color:var(--ni-sub)}
-#NFINST_root .ni-note-t{font-weight:700;color:#cfe0ff;margin-bottom:3px}
+#NFINST_root .ni-note{margin-top:10px;padding:9px 10px 8px;border-radius:10px;background:rgba(79,140,255,.08);border:1px solid var(--ni-line);font-size:11px;line-height:1.5;color:var(--ni-sub)}
+#NFINST_root .ni-note-t{display:flex;align-items:center;gap:5px;font-weight:700;color:#cfe0ff;margin-bottom:6px;font-size:11px}
+#NFINST_root .ni-note-t::before{content:"";width:3px;height:11px;border-radius:2px;background:linear-gradient(180deg,var(--ni-acc),var(--ni-acc2))}
 #NFINST_root .ni-note-c{word-break:break-word}
+#NFINST_root .ni-log{display:flex;flex-direction:column;gap:5px}
+#NFINST_root .ni-log-i{display:flex;align-items:flex-start;gap:6px}
+#NFINST_root .ni-log-i .v{flex:0 0 auto;font-size:10px;font-weight:700;line-height:15px;padding:0 5px;border-radius:5px;color:#bcd7ff;background:rgba(79,140,255,.16);border:1px solid rgba(126,178,255,.22);white-space:nowrap}
+#NFINST_root .ni-log-i .d{flex:1 1 auto;color:#b9c8da;line-height:15px;word-break:break-word}
+#NFINST_root .ni-log-i.top .v{color:#04121c;background:linear-gradient(135deg,var(--ni-acc),var(--ni-acc2));border-color:transparent}
+#NFINST_root .ni-log-i.top .d{color:#e3edfa}
+#NFINST_root .ni-log-old{display:flex;align-items:flex-start;gap:6px;margin-top:2px;padding-top:6px;border-top:1px dashed rgba(126,178,255,.18);color:#8b9db4;font-size:10.5px;line-height:1.55}
+#NFINST_root .ni-log-old .v{flex:0 0 auto;font-weight:700;color:#93a4b8;white-space:nowrap}
 #NFINST_root .ni-msg{margin-top:9px;font-size:11px;color:var(--ni-sub);line-height:1.6;word-break:break-all;min-height:14px}
 #NFINST_root .ni-msg.ok{color:#7ef0c0}
 #NFINST_root .ni-msg.bad{color:#ff9a9a}
@@ -120,7 +129,15 @@
     </div>
     <div class="ni-note">
       <div class="ni-note-t">更新说明</div>
-      <div class="ni-note-c">v0.4.6.7：修复长按电源菜单「重启至 OpenWrt」点了没反应——新增 owrt-tap.sh 触摸旁路（仿原厂 stock_hook，读 /dev/input 判定长按电源键 + 按钮落点 + 无 tap: click 日志，命中后 persistent + 重启）；含 v0.4.6.6 nodtap 保留修复、v0.4.6.5 游戏加速开关移入 WiFi 设置页、v0.4.6.4 本地 Game_mode QoS、v0.4.6.3 修复一键更新 0 字节下载、v0.4.6.2 休眠判定放宽、v0.4.6.1 双击亮屏禁用与 v0.4.6 重启至 OpenWrt。</div>
+      <div class="ni-note-c">
+        <div class="ni-log">
+          <div class="ni-log-i top"><span class="v">v0.4.6.8</span><span class="d">更新说明改为按版本分条排版，更新记录更清爽易读</span></div>
+          <div class="ni-log-i"><span class="v">v0.4.6.7</span><span class="d">修复长按电源菜单「重启至 OpenWrt」点了没反应：新增 owrt-tap.sh 触摸旁路</span></div>
+          <div class="ni-log-i"><span class="v">v0.4.6.6</span><span class="d">整装升级保留 nodtap，双击亮屏禁用不再失效</span></div>
+          <div class="ni-log-i"><span class="v">v0.4.6.5</span><span class="d">「游戏加速」开关移入 WiFi 设置页（高铁模式下方）</span></div>
+          <div class="ni-log-old"><span class="v">更早</span><span class="d">v0.4.6.4 本地 Game_mode QoS · v0.4.6.3 修复更新 0 字节下载 · v0.4.6.2 休眠判定放宽 · v0.4.6.1 双击亮屏禁用 · v0.4.6 重启至 OpenWrt</span></div>
+        </div>
+      </div>
     </div>
     <div class="ni-btns">
       <button class="ni-btn pri" id="ni_go">一键在线安装</button>
