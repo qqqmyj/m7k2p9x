@@ -120,7 +120,7 @@
     </div>
     <div class="ni-note">
       <div class="ni-note-t">更新说明</div>
-      <div class="ni-note-c">本版新增：长按电源键菜单里的「重启至 OpenWrt」（设备装有 openwrt-Mu5250 时才显示，未装自动隐藏）；版本检查改为多源汇总取最高（单一 CDN 缓存滞后时不再误报已是最新）；并延续 WiFi 休眠自动断网、息屏轮询降频与安装完成后自动重载更新桥。</div>
+      <div class="ni-note-c">v0.4.6.2：WiFi 休眠判定放宽——除「无客户端」外，常连设备连续无实际流量（逐 Station 收发字节差分，滤掉保活心跳）也算空闲，到点自动关 WiFi + 断移动数据，亮屏 / 按电源键 / 插 USB 唤醒，解决常连设备整夜拦休眠掉电；含 v0.4.6.1 双击亮屏持久化禁用（nodtap 标记，重装不复活）、v0.4.6 电源菜单「重启至 OpenWrt」与多源版本检查取最高。</div>
     </div>
     <div class="ni-btns">
       <button class="ni-btn pri" id="ni_go">一键在线安装</button>
