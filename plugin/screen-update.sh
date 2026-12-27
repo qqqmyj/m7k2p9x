@@ -169,11 +169,43 @@ nf_ws_boot() {    # 开机/进程重启：上次休眠还没唤醒（断电/重�
         nf_ws_wake
     fi
 }
+# 夜间深度省电开关（默认开启；/data/.nf-deepsleep-off 存在 = 已关闭）
+# 断网时段（/data/.nf-deepsleep-win 里存 "开始时 结束时"，0-23；缺省 23 7）
+#   - 仅时段内执行断网；到点（时段结束）自动恢复 WiFi/数据
+#   - 起止相同 = 全天生效；起 > 止 视为跨零点（如 23 7）
+# 关闭后 nf_ws_tick 不再自动断网（息屏也保持 WiFi / 移动数据在线）。
+NFDEEP_OFF=/data/.nf-deepsleep-off
+NFDEEP_WIN=/data/.nf-deepsleep-win
+deepsleep_on() { [ -f "$NFDEEP_OFF" ] && return 1; return 0; }
+nf_deep_win() {   # 输出 "开始 结束"（0-23）；文件缺失或内容非法回退 23 7
+    _ds=23; _de=7
+    if [ -f "$NFDEEP_WIN" ]; then
+        read -r _s0 _e0 2>/dev/null < "$NFDEEP_WIN"
+        case "${_s0:-}" in ''|*[!0-9]*) ;; *) [ "$_s0" -ge 0 ] && [ "$_s0" -le 23 ] && _ds=$_s0 ;; esac
+        case "${_e0:-}" in ''|*[!0-9]*) ;; *) [ "$_e0" -ge 0 ] && [ "$_e0" -le 23 ] && _de=$_e0 ;; esac
+    fi
+    echo "$_ds $_de"
+}
+deep_window_on() {   # 0=当前处于断网时段内；1=不在时段内
+    _dh=$(date +%H 2>/dev/null | tr -dc '0-9')
+    _dh=${_dh#0}; [ -n "$_dh" ] || _dh=0
+    set -- $(nf_deep_win); _ws=$1; _we=$2
+    [ "$_ws" -eq "$_we" ] && return 0          # 起止相同 = 全天
+    if [ "$_ws" -lt "$_we" ]; then
+        [ "$_dh" -ge "$_ws" ] && [ "$_dh" -lt "$_we" ] && return 0 || return 1
+    fi
+    [ "$_dh" -ge "$_ws" ] || [ "$_dh" -lt "$_we" ]   # 跨零点
+}
+nf_deep_active() {   # 0=当前允许断网（开关开 + 在时段内）
+    [ -f "$NFDEEP_OFF" ] && return 1
+    deep_window_on
+}
 nf_ws_tick() {
     if [ -f "$NFWS_STATE" ]; then
-        if nf_ws_wakecheck; then nf_ws_wake; fi
+        if nf_ws_wakecheck || ! nf_deep_active; then nf_ws_wake; fi
         return 0
     fi
+    if ! nf_deep_active; then NFWS_SINCE=0; return 0; fi
     if [ "${_idle_on:-0}" != 1 ]; then NFWS_SINCE=0; return 0; fi
     _nf_now=$(date +%s)
     # 首次进入空闲记起点；系统时间回拨（NTP 校时）时重记，避免永远等不到
@@ -733,6 +765,62 @@ gameacc_toggle() {
     nf_game_bake
 }
 
+# ── 夜间深度省电开关（默认开启；屏幕「省电」页，点击 act:nfdeep:toggle）────
+# 开启：沿用 wifi_sleep_min + 空闲判定 → 息屏无流量满分钟数同时关 WiFi 和移动数据；
+# 关闭：息屏不再自动断网（/data/.nf-deepsleep-off 存在即关闭，升级/重装不丢）。
+DEEP_HTML="$D/ui/subpages/power.html"
+DEEP_LINE_ON='  <div class="card wfentry wfrow"><span class="wfent-tx"><span class="et">夜间深度省电</span><span class="k">已开启 · 无流量断网</span></span><a href="act:nfdeep:toggle" class="sw on"><span class="kn"></span></a></div>'
+DEEP_LINE_OFF='  <div class="card wfentry wfrow"><span class="wfent-tx"><span class="et">夜间深度省电</span><span class="k">已关闭 · 息屏不断网</span></span><a href="act:nfdeep:toggle" class="sw off"><span class="kn"></span></a></div>'
+nf_deep_bake() {   # 整块重写 NFDEEP 块（开关行 + 起止时间步进器），内容不变则不写
+    [ -f "$DEEP_HTML" ] || return 0
+    grep -q '<!--NFDEEP-BEGIN-->' "$DEEP_HTML" 2>/dev/null || return 0
+    set -- $(nf_deep_win); _ds=$1; _de=$2
+    _dsh=$(printf '%02d:00' "$_ds"); _deh=$(printf '%02d:00' "$_de")
+    if [ -f "$NFDEEP_OFF" ]; then _dline="$DEEP_LINE_OFF"; _dstate=off; else _dline="$DEEP_LINE_ON"; _dstate=on; fi
+    _bt=/tmp/nfdeep.blk.$$; _cur=/tmp/nfdeep.cur.$$
+    {
+        printf '%s\n' "$_dline"
+        printf '  <div class="card bset">\n'
+        printf '    <div class="cstp"><span class="cstl">开始时间</span><a href="act:nfdeep:sh:d" class="cstb">－</a><span class="cstv t">%s</span><a href="act:nfdeep:sh:u" class="cstb">＋</a></div>\n' "$_dsh"
+        printf '    <div class="cstp"><span class="cstl">结束时间</span><a href="act:nfdeep:eh:d" class="cstb">－</a><span class="cstv t">%s</span><a href="act:nfdeep:eh:u" class="cstb">＋</a></div>\n' "$_deh"
+        printf '    <div class="k cbl">仅在该时段内断网，到点自动恢复；起止相同 = 全天</div>\n'
+        printf '  </div>\n'
+    } > "$_bt" 2>/dev/null || { rm -f "$_bt" 2>/dev/null; return 0; }
+    awk '/<!--NFDEEP-BEGIN-->/{f=1;next} /<!--NFDEEP-END-->/{f=0} f' "$DEEP_HTML" > "$_cur" 2>/dev/null
+    if [ "$(cat "$_bt" 2>/dev/null)" = "$(cat "$_cur" 2>/dev/null)" ]; then rm -f "$_bt" "$_cur" 2>/dev/null; return 0; fi
+    awk -v bf="$_bt" '
+        /<!--NFDEEP-BEGIN-->/ { inb=1; print; while ((getline l < bf) > 0) print l; close(bf); next }
+        /<!--NFDEEP-END-->/   { inb=0; print; next }
+        { if (!inb) print }
+    ' "$DEEP_HTML" > "$DEEP_HTML.nfd.$$" 2>/dev/null \
+        && mv -f "$DEEP_HTML.nfd.$$" "$DEEP_HTML" 2>/dev/null \
+        && say "deepsleep-ui: $_dstate $_dsh-$_deh"
+    rm -f "$_bt" "$_cur" "$DEEP_HTML.nfd.$$" 2>/dev/null
+    return 0
+}
+deepsleep_toggle() {
+    if [ -f "$NFDEEP_OFF" ]; then
+        rm -f "$NFDEEP_OFF" 2>/dev/null
+        say "deepsleep: on"
+    else
+        : > "$NFDEEP_OFF" 2>/dev/null
+        say "deepsleep: off"
+        if [ -f "$NFWS_STATE" ]; then nf_ws_wake; fi
+    fi
+    NFWS_SINCE=0
+    nf_deep_bake
+}
+nf_deep_step() {   # $1=sh|eh（开始/结束） $2=±1 小时；循环 0-23
+    _which=$1; _delta=$2
+    set -- $(nf_deep_win); _ws=$1; _we=$2
+    if [ "$_which" = "sh" ]; then _ws=$(( (_ws + _delta + 24) % 24 )); else _we=$(( (_we + _delta + 24) % 24 )); fi
+    printf '%s %s\n' "$_ws" "$_we" > "$NFDEEP_WIN" 2>/dev/null
+    NFWS_SINCE=0
+    if [ -f "$NFWS_STATE" ] && ! nf_deep_active; then nf_ws_wake; fi
+    say "deepsleep-win: $_ws-$_we"
+    nf_deep_bake
+}
+
 quick_check() {
     [ -f "$ST" ] || return 0
     _age=$(( $(date +%s) - $(stat -c %Y "$ST" 2>/dev/null || echo 0) ))
@@ -747,6 +835,7 @@ run() {
     nf_ws_boot
     nf_owrt_menu
     nf_game_bake
+    nf_deep_bake
     bake
     off=0
     [ -f "$LOG" ] && off=$(wc -c < "$LOG" 2>/dev/null)
@@ -773,7 +862,7 @@ run() {
                 #  2) 日志里是 act=act:nfup:go（act= 前缀 + href 原值）
                 # v0.3.8.53：同时匹配 act:nfup:* 与 act:nfreset:*
                 hit=$(tail -c +$((off + 1)) "$LOG" 2>/dev/null \
-                      | grep -o -e 'act:nfup:[a-z]*' -e 'act:nfreset:[a-z]*' -e 'act:owrt:[a-z]*' -e 'act:gameacc:[a-z]*' | tail -n 1)
+                      | grep -o -e 'act:nfup:[a-z]*' -e 'act:nfreset:[a-z]*' -e 'act:owrt:[a-z]*' -e 'act:gameacc:[a-z]*' -e 'act:nfdeep:[a-z0-9:]*' | tail -n 1)
                 off=$sz
                 case "${hit:-}" in
                     act:nfup:go)         say "tap go";    online_update ;;
@@ -781,12 +870,17 @@ run() {
                     act:nfreset:confirm) say "tap factory"; factory_reset_click ;;
                     act:owrt:go)         say "tap owrt";   owrt_switch ;;
                     act:gameacc:toggle)  say "tap gameacc"; gameacc_toggle ;;
+                    act:nfdeep:toggle)   say "tap nfdeep";  deepsleep_toggle ;;
+                    act:nfdeep:sh:d)     say "tap deep-";    nf_deep_step sh -1 ;;
+                    act:nfdeep:sh:u)     say "tap deep+";    nf_deep_step sh 1 ;;
+                    act:nfdeep:eh:d)     say "tap deep-";    nf_deep_step eh -1 ;;
+                    act:nfdeep:eh:u)     say "tap deep+";    nf_deep_step eh 1 ;;
                     *) : ;;
                 esac
             fi
         fi
         # 每 20 秒刷新一次页面状态（下载/安装可能跑很久，让用户看到进度）
-        if [ $((i % 20)) -eq 0 ]; then bake; nf_owrt_menu; nf_game_bake; fi
+        if [ $((i % 20)) -eq 0 ]; then bake; nf_owrt_menu; nf_game_bake; nf_deep_bake; fi
     done
 }
 

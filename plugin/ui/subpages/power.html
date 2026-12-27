@@ -13,6 +13,14 @@
     <div class="ct">待机节能</div>
     <div class="k">没有设备连接、且熄屏 3 分钟后，自动暂停后台服务；有设备连上或亮屏时立即恢复。熄屏时不自动测速，数据刷新放慢。</div>
   </div>
+  <div class="card">
+    <div class="ct">夜间深度省电</div>
+    <div class="k">默认开启，默认时段 23:00–07:00：仅在该时段内，息屏且无 USB 网卡、客户端连续无实际流量（低于 2KB/s）满「WiFi 休眠」设定分钟数后，同时关闭 WiFi 和移动数据省电；时段结束、亮屏、按电源键或接入 USB 网卡立即恢复。关闭后不自动断网。</div>
+  </div>
+  <!-- 夜间深度省电开关：状态由 screen-update.sh 周期同步 -->
+  <!--NFDEEP-BEGIN-->
+  <div class="card wfentry wfrow"><span class="wfent-tx"><span class="et">夜间深度省电</span><span class="k">已开启 · 无流量断网</span></span><a href="act:nfdeep:toggle" class="sw on"><span class="kn"></span></a></div>
+<!--NFDEEP-END-->
   {{TOAST}}
 </body>
 </html>

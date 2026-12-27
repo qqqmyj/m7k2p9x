@@ -1,6 +1,6 @@
 <!-- [KANO_PLUGIN_START] 新面孔UI一键在线安装 -->
 <!-- [KANO_META] sid=新面孔UI一键在线安装;v=0.0.0 -->
-<!-- @plugin-ver:v0.4.6.8   @compat:0.3.x,1.0.19,1.0.21,1.0.22
+<!-- @plugin-ver:v0.4.6.9   @compat:0.3.x,1.0.19,1.0.21,1.0.22
      新面孔UI一键在线安装（公开源在线安装 + 本地安装包离线安装）。
      在线：从公开 GitHub 仓库下载源码归档；离线：把本机 .nfenc / .tar.gz 传到设备安装。
      解开后均运行包内 install.sh --update，仍做 gzip / tar / SHA256SUMS 校验。 -->
@@ -141,7 +141,8 @@
       <div class="ni-note-t">更新说明</div>
       <div class="ni-note-c">
         <div class="ni-log">
-          <div class="ni-log-i top"><span class="v">v0.4.6.8</span><span class="d">新增本地安装包；更新说明重排折叠</span></div>
+          <div class="ni-log-i top"><span class="v">v0.4.6.9</span><span class="d">新增夜间深度省电（可设时段）</span></div>
+          <div class="ni-log-i"><span class="v">v0.4.6.8</span><span class="d">新增本地安装包；更新说明重排折叠</span></div>
           <div class="ni-more" id="ni_more">
             <div class="ni-more-t" id="ni_more_t"><span class="lbl"><span id="ni_more_x">更早版本</span><span class="ar"></span></span></div>
             <div class="ni-more-b">
