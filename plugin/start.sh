@@ -135,6 +135,26 @@ migrate_legacy_ui() {
     fi
 }
 
+# 自动息屏默认 30 秒（旧默认 5 分钟=300000 毫秒）：只做一次性迁移，
+# 值仍是旧默认 300000 的改成 30000；用户自选的其他档位保持不动；标记写在
+# /data/.nf-autooff30，之后用户再手动选 5 分钟不会被覆盖。
+migrate_autooff_default() {
+    [ -f /data/.nf-autooff30 ] && return 0
+    [ -s "$C" ] || return 0
+    if grep -q '^autooff=' "$C" 2>/dev/null; then
+        if grep -q '^autooff=300000$' "$C" 2>/dev/null; then
+            sed -i 's/^autooff=300000$/autooff=30000/' "$C" 2>/dev/null
+        fi
+    else
+        echo 'autooff=30000' >> "$C" 2>/dev/null
+    fi
+    if [ -s "$C.bak" ] && grep -q '^autooff=300000$' "$C.bak" 2>/dev/null; then
+        sed -i 's/^autooff=300000$/autooff=30000/' "$C.bak" 2>/dev/null
+    fi
+    : > /data/.nf-autooff30 2>/dev/null
+    sync 2>/dev/null
+}
+
 read_mode_main_state() {
     awk -F"'" '/option mode_main_state/ { print $2; exit }' /etc/config/zwrt_zte_mc_tmp 2>/dev/null
 }
@@ -294,6 +314,7 @@ migrate_legacy_ui
 # 设置文件丢了或是空的（断电没写完）：用屏幕程序存的上一份 .bak 恢复，guard.sh / idle-guard.sh 也读这份
 C="$DEVUI_DIR/devui.conf"
 [ ! -s "$C" ] && [ -s "$C.bak" ] && cp -f "$C.bak" "$C" && sync
+migrate_autooff_default
 # 用户在 2333 插件里选了「还原系统桌面」：屏幕留给原厂界面，只起后端数据服务
 if [ -f "$DEVUI_DIR/vendor-ui" ]; then
     start_datad_legacy
