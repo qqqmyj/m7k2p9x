@@ -1,6 +1,6 @@
 <!-- [KANO_PLUGIN_START] 新面孔UI一键在线安装 -->
 <!-- [KANO_META] sid=新面孔UI一键在线安装;v=0.0.0 -->
-<!-- @plugin-ver:v0.4.6.1   @compat:0.3.x,1.0.19,1.0.21,1.0.22
+<!-- @plugin-ver:v0.4.6.2   @compat:0.3.x,1.0.19,1.0.21,1.0.22
      新面孔UI一键在线安装（完全公开版，无需授权码）。
      直接从公开 GitHub 仓库下载源码归档并运行包内 install.sh --update。
      不再有任何授权码输入框、授权服务器校验、下载签名或一机一码绑定。 -->
@@ -66,7 +66,7 @@
         `https://codeload.github.com/${REPO}/tar.gz/refs/heads/${BRANCH}`,
         `https://gh-proxy.com/https://github.com/${REPO}/archive/refs/heads/${BRANCH}.tar.gz`
     ]
-    // 版本比较（v0.4.6.1：多源汇总时用来取最高版本）
+    // 版本比较（v0.4.6.2：多源汇总时用来取最高版本）
     const verNewer = (a, b) => {
         const pa = String(a || '').replace(/^v/, '').split('.').map(Number)
         const pb = String(b || '').replace(/^v/, '').split('.').map(Number)

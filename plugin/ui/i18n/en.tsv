@@ -1262,7 +1262,7 @@ USB 网络	USB Network
 锁屏三个圆环各显示什么。2333 面板「外观」里也能改，两边同步。	What each of the 3 lock screen rings shows. Also editable in "Appearance" in the 2333 panel; both stay in sync.
 网络模式	Network Mode
 WiFi 休眠	Wi-Fi Sleep
-没有设备连上 WiFi 超过设定时间，WiFi 自动停用省电；按电源键唤醒。和中兴网页「设备休眠」是同一个设置。	If no device connects to Wi-Fi for the set time, Wi-Fi turns off to save power; press the power key to wake. Same as "Device Sleep" in the ZTE web admin.
+没有设备连上 WiFi、或连着但一直没有实际流量，超过设定时间后 WiFi 自动停用省电；亮屏或按电源键唤醒。和中兴网页「设备休眠」是同一个设置。	If no device connects to Wi-Fi, or connected devices have no actual traffic, for the set time, Wi-Fi turns off to save power; wake by turning on the screen or pressing the power key. Same as "Device Sleep" in the ZTE web admin.
 待机节能	Idle Power Saving
 没有设备连接、且熄屏 3 分钟后，自动暂停后台服务；有设备连上或亮屏时立即恢复。熄屏时不自动测速，数据刷新放慢。	With no devices connected and screen off for 3 min, background services pause; they resume instantly when a device connects or the screen turns on. No auto speed test while screen off; refresh slows down.
 屏幕亮度	Brightness

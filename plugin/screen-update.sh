@@ -20,23 +20,59 @@
 set -u
 D=/data/plugins/u60pro-devui
 PAGE="$D/ui/subpages/sys.html"
-# ── 【低功耗联动】息屏（背光=0）且无任何无线/USB 客户端 ──
+# ── 【低功耗联动 v0.4.6.2】息屏（背光=0）、无 USB 网卡，且 WiFi 侧「无客户端或连续无实际流量」──
+# 原版只认「无任何 Station」，常连但整夜不用的设备会一直拦住休眠。
+# 现改为逐 Station 累加 rx_bytes+tx_bytes 做差分：只用客户端自己的计数，
+# 不受本机后台进程（datad / ping / DNS / 统计）流量污染。
+# 连续时长仍由下方 nf_ws_tick 的 NFWS_SINCE + wifi_sleep_min 统一计时：
+#   持续满足本条件满 wifi_sleep_min 分钟即休眠；一旦客户端出现真实流量立即重置计时。
 # 任一条件读不到 / 命令缺失一律返回「非空闲」(1)，异常时保持原行为。
+NF_TR_RATE=${NF_TR_RATE:-2048}   # 客户端总速率阈值（字节/秒），低于此视为无实际流量
+NF_TR_LAST=0                     # 上次客户端累计字节
+NF_TR_TS=0                       # 上次采样 unix 秒
+
+nf_client_bytes() {   # 输出所有 wlan0~3 Station 的 rx+tx 字节总和；iw 不可用返回 1
+    _nf_iw=/usr/sbin/iw
+    [ -x "$_nf_iw" ] || _nf_iw=$(which iw 2>/dev/null)
+    [ -n "$_nf_iw" ] || return 1
+    { for _nf_w in wlan0 wlan1 wlan2 wlan3; do
+          [ -d "/sys/class/net/$_nf_w" ] || continue
+          "$_nf_iw" dev "$_nf_w" station dump 2>/dev/null
+      done; } | grep -E '^[[:space:]]*(rx|tx) bytes:' | awk '{print $NF}' | {
+        _s=0
+        while read -r _n; do
+            case "$_n" in ''|*[!0-9]*) ;; *) _s=$((_s + _n)) ;; esac
+        done
+        echo "$_s"
+    }
+}
+
+nf_client_idle() {    # 0=无客户端或无实际流量；1=客户端有实际流量 / 无法判定
+    _now=$(date +%s)
+    _b=$(nf_client_bytes) || return 1
+    [ -n "$_b" ] || return 1
+    if [ "$NF_TR_TS" -le 0 ]; then    # 首轮只记基线，避免把历史累计量当成本轮流量
+        NF_TR_LAST=$_b; NF_TR_TS=$_now
+        [ "$_b" -eq 0 ] && return 0   # 本来就无客户端，可直接算空闲
+        return 1
+    fi
+    _dt=$((_now - NF_TR_TS))
+    [ "$_dt" -le 0 ] && return 1
+    _delta=$((_b - NF_TR_LAST))
+    NF_TR_LAST=$_b; NF_TR_TS=$_now
+    [ "$_delta" -lt 0 ] && _delta=0   # 客户端断开导致累计值回落：按无新增流量处理
+    [ "$((_delta / _dt))" -ge "$NF_TR_RATE" ] && return 1
+    return 0
+}
+
 nf_idle() {
     _nf_b=$(cat /sys/class/leds/led:lcd/brightness 2>/dev/null | tr -dc '0-9')
     case "$_nf_b" in ''|*[!0-9]*) return 1 ;; esac
     [ "$_nf_b" -eq 0 ] || return 1
-    _nf_iw=/usr/sbin/iw
-    [ -x "$_nf_iw" ] || _nf_iw=$(which iw 2>/dev/null)
-    [ -n "$_nf_iw" ] || return 1
-    for _nf_w in wlan0 wlan1 wlan2 wlan3; do
-        [ -d "/sys/class/net/$_nf_w" ] || continue
-        "$_nf_iw" dev "$_nf_w" station dump 2>/dev/null | grep -q '^Station' && return 1
-    done
     for _nf_n in rndis0 ecm0; do
         [ "$(cat "/sys/class/net/$_nf_n/carrier" 2>/dev/null)" = "1" ] && return 1
     done
-    return 0
+    nf_client_idle
 }
 
 # ── 【休眠断网】按屏幕「省电 > WiFi 休眠」(devui.conf wifi_sleep_min 分钟) 执行 ──
@@ -103,7 +139,16 @@ nf_ws_enter() {    # 进休眠：关 WiFi + 关移动数据，记下「哪些是
     if [ "$_nf_d" = "1" ]; then nf_data_set 0 && _nf_dm=1; fi
     if [ "$_nf_wm" = 1 ] || [ "$_nf_dm" = 1 ]; then
         printf 'NFWS_WIFI=%s\nNFWS_DATA=%s\n' "$_nf_wm" "$_nf_dm" > "$NFWS_STATE" 2>/dev/null
-        say "wifi-sleep: enter wifi=$_nf_wm data=$_nf_dm"
+        _nf_iw=/usr/sbin/iw; [ -x "$_nf_iw" ] || _nf_iw=$(which iw 2>/dev/null)
+        _nf_st=0
+        if [ -n "$_nf_iw" ]; then
+            for _nf_w in wlan0 wlan1 wlan2 wlan3; do
+                [ -d "/sys/class/net/$_nf_w" ] || continue
+                _nf_st=$((_nf_st + $("$_nf_iw" dev "$_nf_w" station dump 2>/dev/null | grep -c '^Station')))
+            done
+        fi
+        [ "$_nf_st" -gt 0 ] && _nf_why="no-traffic(clients=$_nf_st)" || _nf_why="no-client"
+        say "wifi-sleep: enter wifi=$_nf_wm data=$_nf_dm why=$_nf_why"
     else
         say "wifi-sleep: nothing to switch (wifi=${_nf_w:--} data=${_nf_d:--})"
     fi
