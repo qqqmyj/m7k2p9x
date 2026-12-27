@@ -324,8 +324,15 @@ while true; do
     # U60Pro新面孔：无在线更新，不做 devupd tick
     charge_apply
     # 【v0.3.9.5 DTAP】双击点亮屏幕守护：dtap 退出了就拉起来。
-    # 独立于屏幕进程守护（屏幕走 vendor-ui 分支也要保活），失败只记一次日志。
-    if [ -x $D/dtap ]; then
+    # 【nodtap 禁用】$D/nodtap 存在时彻底不拉起，并清理可能残留的进程，
+    # 使禁用在守护层也持久生效（重装/升级不复活）。
+    if [ -f $D/nodtap ]; then
+        _dp=$(cat /tmp/u60-dtap.pid 2>/dev/null)
+        if [ -n "$_dp" ] && kill -0 "$_dp" 2>/dev/null \
+           && tr '\0' ' ' 2>/dev/null < /proc/$_dp/cmdline | grep -q "dtap"; then
+            kill "$_dp" 2>/dev/null
+        fi
+    elif [ -x $D/dtap ]; then
         if dtap_alive; then
             dtwarn=0
         else

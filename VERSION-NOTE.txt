@@ -1,3 +1,13 @@
+U60Pro新面孔 v0.4.6.1（待机省电：双击亮屏可持久化禁用）
+
+小改动版本，功能与 v0.4.6 一致，仅新增「双击亮屏持久化禁用」开关：
+- 以 /data/plugins/u60pro-devui/nodtap 作为禁用标记；标记存在时 install.sh、
+  guard.sh 守护、rc.local 开机自启三处均不再拉起 dtap，并停掉在跑的进程，
+  重装 / 升级 / 重启都不会让双击亮屏复活，减少待机空转耗电。
+- 设备侧立即禁用：touch /data/plugins/u60pro-devui/nodtap；chmod -x /data/plugins/u60pro-devui/dtap；
+  并 kill $(cat /tmp/u60-dtap.pid)。
+- 恢复：删除 nodtap 并 chmod +x /data/plugins/u60pro-devui/dtap 后重装。
+
 U60Pro新面孔 v0.4.6（电源菜单：重启至 OpenWrt）
 
 适配 openwrt-Mu5250 双系统（原厂 ⇄ OpenWrt 单用户态接管）：

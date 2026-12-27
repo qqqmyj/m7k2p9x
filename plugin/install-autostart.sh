@@ -109,7 +109,8 @@ if [ -x /data/plugins/u60pro-devui/rc.sh ]; then
     echo "adblock rc.sh started(bg)" >> $_RCLOG
 fi
 # 5) 双击点亮屏幕：独立小程序，阻塞 read evdev（几乎不占 CPU），必须后台
-if [ -x /data/plugins/u60pro-devui/dtap ]; then
+#    $D/nodtap 存在 = 用户禁用双击亮屏，开机不再拉起
+if [ -x /data/plugins/u60pro-devui/dtap ] && [ ! -f /data/plugins/u60pro-devui/nodtap ]; then
     /data/plugins/u60pro-devui/dtap >/dev/null 2>&1 </dev/null &
     echo "dtap double-tap-wake started(bg)" >> $_RCLOG
 fi

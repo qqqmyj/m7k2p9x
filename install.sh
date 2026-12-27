@@ -341,7 +341,7 @@ fi
 # 版本号优先取包根 VERSION（整包安装不会再因安装器写死而回退旧号），
 # 仅从源码包运行（SELF_INSTALLED=0）时读取；设备自装器运行则用兜底值，
 # 避免把设备上 $D/VERSION 的旧号当成本次安装版本。
-VER=v0.4.6
+VER=v0.4.6.1
 if [ "$SELF_INSTALLED" = "0" ] && [ -f "$SRC/VERSION" ]; then
     _pv=$(head -n1 "$SRC/VERSION" 2>/dev/null | tr -d ' \r\n\t')
     case "$_pv" in v[0-9]*) VER="$_pv" ;; esac
@@ -1822,7 +1822,18 @@ if [ "$PANEL_ONLY" = "1" ]; then
     # 【v0.3.9.5 DTAP】双击点亮屏幕小程序：独立二进制，PANEL-ONLY 也要下发，
     # 否则从旧版本一路升上来的设备永远拿不到它，双击亮屏看起来"没做"。
     # 只补二进制本体；rc.local 自启段由 install-autostart.sh 负责。
-    if [ -f "$SRC/plugin/dtap" ]; then
+    # 【nodtap 持久化禁用】$D/nodtap 存在 = 用户要求禁用双击亮屏：
+    # 不给执行权限并停掉在跑的 dtap，之后任何重装/升级都不会让它复活；
+    # 删除 $D/nodtap 后再重装即可恢复。
+    if [ -f "$D/nodtap" ]; then
+        chmod -x "$D/dtap" 2>/dev/null
+        _dp=$(cat /tmp/u60-dtap.pid 2>/dev/null)
+        if [ -n "$_dp" ] && kill -0 "$_dp" 2>/dev/null \
+           && tr '\0' ' ' 2>/dev/null < /proc/$_dp/cmdline | grep -q "dtap"; then
+            kill "$_dp" 2>/dev/null
+        fi
+        say "DTAP-DISABLED 已按 nodtap 标记禁用双击亮屏"
+    elif [ -f "$SRC/plugin/dtap" ]; then
         if cmp -s "$SRC/plugin/dtap" "$D/dtap" 2>/dev/null; then
             :
         else
