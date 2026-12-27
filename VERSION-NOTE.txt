@@ -1,3 +1,14 @@
+U60Pro新面孔 v0.4.6.6（修复升级后「双击亮屏禁用」失效）
+
+小改动版本，只修一个升级保留问题，不改 v0.4.6.5 的休眠 / 省电 / 游戏加速逻辑：
+- 【修复】整装升级会整目录替换 /data/plugins/u60pro-devui，原先只保留 devui.conf、
+  usb-traffic.state、datad/data、wallpapers，nodtap 标记随旧目录一起被丢 →
+  包内 dtap 副本又 chmod 755 恢复可执行，用户设过的「禁用双击亮屏」在升级后复活。
+- 【修法】整装时从 $BAK 保留 nodtap 到新目录，切换后立刻 chmod -x dtap 并停掉在跑的
+  dtap；回滚/救援路径同样保存并贴回 nodtap；与 PANEL-ONLY 路径行为一致。
+- 【已中招设备】touch /data/plugins/u60pro-devui/nodtap 即可，再升级到 v0.4.6.6 后
+  不会再被冲掉；升级前也可手动 chmod -x /data/plugins/u60pro-devui/dtap 并 kill 旧进程。
+
 U60Pro新面孔 v0.4.6.5（「游戏加速」移入 WiFi 设置页）
 
 小改动版本，仅调整开关位置，不改 v0.4.6.4 的休眠 / 更新 / 省电 / 双击亮屏逻辑：

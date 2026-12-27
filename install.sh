@@ -341,7 +341,7 @@ fi
 # 版本号优先取包根 VERSION（整包安装不会再因安装器写死而回退旧号），
 # 仅从源码包运行（SELF_INSTALLED=0）时读取；设备自装器运行则用兜底值，
 # 避免把设备上 $D/VERSION 的旧号当成本次安装版本。
-VER=v0.4.6.5
+VER=v0.4.6.6
 if [ "$SELF_INSTALLED" = "0" ] && [ -f "$SRC/VERSION" ]; then
     _pv=$(head -n1 "$SRC/VERSION" 2>/dev/null | tr -d ' \r\n\t')
     case "$_pv" in v[0-9]*) VER="$_pv" ;; esac
@@ -1537,6 +1537,7 @@ do_restore() {
     SV=/tmp/u60pro-rescue-save
     rm -rf "$SV"; mkdir -p "$SV"
     [ -f "$D/devui.conf" ] && cp -f "$D/devui.conf" "$SV/devui.conf" 2>/dev/null
+    [ -f "$D/nodtap" ] && cp -f "$D/nodtap" "$SV/nodtap" 2>/dev/null
     [ -f "$D/usb-traffic.state" ] && cp -f "$D/usb-traffic.state" "$SV/usb-traffic.state" 2>/dev/null
     [ -d "$D/datad/data" ] && cp -a "$D/datad/data" "$SV/datad-data" 2>/dev/null
     [ -d "$D/wallpapers" ] && cp -a "$D/wallpapers" "$SV/wallpapers" 2>/dev/null
@@ -1546,6 +1547,7 @@ do_restore() {
     cp -a "$R" "$D" || return 1
     mkdir -p /data/plugins
     [ -f "$SV/devui.conf" ] && cp -f "$SV/devui.conf" "$D/devui.conf" 2>/dev/null
+    [ -f "$SV/nodtap" ] && { cp -f "$SV/nodtap" "$D/nodtap" 2>/dev/null; chmod -x "$D/dtap" 2>/dev/null; }
     [ -f "$SV/usb-traffic.state" ] && cp -f "$SV/usb-traffic.state" "$D/usb-traffic.state" 2>/dev/null
     if [ -d "$SV/datad-data" ]; then mkdir -p "$D/datad/data"; cp -a "$SV/datad-data/." "$D/datad/data/" 2>/dev/null || true; fi
     if [ -d "$SV/wallpapers" ]; then
@@ -1969,6 +1971,11 @@ else
         say "KEEP-BINARY 已用设备现有二进制覆盖包内二进制（该指纹已登记为当前修复版）"
     fi
     if [ "$HAVE_OLD" = "1" ]; then
+        # 【v0.4.6.6】nodtap 必须跟着搬：v0.4.6.5 及更早的整装只带走 devui.conf / 流量 /
+        # 壁纸，升级后 nodtap 丢失、dtap 被包内副本重新 chmod 755，用户禁过的双击亮屏又复活。
+        if [ -f "$BAK/nodtap" ]; then
+            cp -f "$BAK/nodtap" "$N/nodtap" 2>/dev/null && say "KEEP-NODTAP 已保留双击亮屏禁用标记"
+        fi
         [ -f "$BAK/devui.conf" ] && cp -f "$BAK/devui.conf" "$N/devui.conf"
         [ -f "$BAK/usb-traffic.state" ] && cp -f "$BAK/usb-traffic.state" "$N/usb-traffic.state"
         [ -d "$BAK/datad/data" ] && { mkdir -p "$N/datad/data"; cp -a "$BAK/datad/data/." "$N/datad/data/" 2>/dev/null || true; }
@@ -2016,6 +2023,17 @@ else
         mv "$N" "$D" || die "切换失败（备份仍在 $BAK，可 --restore 回滚）"
     fi
     echo "$VER" > "$D/VERSION"
+    # 【v0.4.6.6】整装/整目录切换后，was nodtap → 立刻去掉 dtap 执行位并停掉在跑的进程，
+    # 否则升级完双击亮屏又会活过来（与 PANEL-ONLY 分支保持同一套行为）。
+    if [ -f "$D/nodtap" ]; then
+        chmod -x "$D/dtap" 2>/dev/null
+        _dp=$(cat /tmp/u60-dtap.pid 2>/dev/null)
+        if [ -n "$_dp" ] && kill -0 "$_dp" 2>/dev/null \
+           && tr '\0' ' ' 2>/dev/null < /proc/$_dp/cmdline | grep -q "dtap"; then
+            kill "$_dp" 2>/dev/null
+        fi
+        say "DTAP-DISABLED 已按 nodtap 标记禁用双击亮屏"
+    fi
 
     # ── 【v0.3.8.43 NF-FINDD · 查找设备位置同步离线】──
     # 真机事故（2026-11-20）：装完 v0.3.8.43 后「查找设备」页变成纯占位
