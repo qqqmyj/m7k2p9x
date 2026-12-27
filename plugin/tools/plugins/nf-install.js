@@ -1,6 +1,6 @@
 <!-- [KANO_PLUGIN_START] 新面孔UI一键在线安装 -->
 <!-- [KANO_META] sid=新面孔UI一键在线安装;v=0.0.0 -->
-<!-- @plugin-ver:v0.4.6.9   @compat:0.3.x,1.0.19,1.0.21,1.0.22
+<!-- @plugin-ver:v0.4.6.10   @compat:0.3.x,1.0.19,1.0.21,1.0.22
      新面孔UI一键在线安装（完全公开版，无需授权码）。
      直接从公开 GitHub 仓库下载源码归档并运行包内 install.sh --update。
      不再有任何授权码输入框、授权服务器校验、下载签名或一机一码绑定。 -->
@@ -52,8 +52,15 @@
 #NFINST_root .ni-log-i .d{flex:1 1 auto;color:#b9c8da;line-height:15px;word-break:break-word}
 #NFINST_root .ni-log-i.top .v{color:#04121c;background:linear-gradient(135deg,var(--ni-acc),var(--ni-acc2));border-color:transparent}
 #NFINST_root .ni-log-i.top .d{color:#e3edfa}
-#NFINST_root .ni-log-sep{display:flex;align-items:center;gap:7px;margin:2px 0 -1px;color:#7f91a8;font-size:9.5px;line-height:12px;letter-spacing:.3px}
-#NFINST_root .ni-log-sep::before,#NFINST_root .ni-log-sep::after{content:"";flex:1 1 auto;height:1px;background:rgba(126,178,255,.16)}
+#NFINST_root .ni-more{display:block}
+#NFINST_root .ni-more-t{display:flex;align-items:center;gap:7px;margin:2px 0 -1px;font-size:9.5px;line-height:12px;letter-spacing:.3px;cursor:pointer;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}
+#NFINST_root .ni-more-t::before,#NFINST_root .ni-more-t::after{content:"";flex:1 1 auto;height:1px;background:rgba(126,178,255,.16)}
+#NFINST_root .ni-more-t .lbl{display:inline-flex;align-items:center;gap:4px;padding:2px 9px;border-radius:99px;color:#8fa4bc;border:1px solid rgba(126,178,255,.16);background:rgba(126,178,255,.06)}
+#NFINST_root .ni-more-t:active .lbl{background:rgba(126,178,255,.13)}
+#NFINST_root .ni-more-t .ar{display:inline-block;width:0;height:0;border-left:3px solid transparent;border-right:3px solid transparent;border-top:3.5px solid #8fa4bc;transition:transform .2s}
+#NFINST_root .ni-more.open .ni-more-t .ar{transform:rotate(180deg)}
+#NFINST_root .ni-more-b{display:none;flex-direction:column;gap:5px;margin-top:6px}
+#NFINST_root .ni-more.open .ni-more-b{display:flex}
 #NFINST_root .ni-log-i.old .v{font-size:9.5px;line-height:14px;border-radius:4px;color:#8fa1b8;background:rgba(126,178,255,.08);border-color:rgba(126,178,255,.14)}
 #NFINST_root .ni-log-i.old .d{font-size:10.5px;line-height:14px;color:#93a4b8}
 #NFINST_root .ni-msg{margin-top:9px;font-size:11px;color:var(--ni-sub);line-height:1.6;word-break:break-all;min-height:14px}
@@ -133,17 +140,22 @@
       <div class="ni-note-t">更新说明</div>
       <div class="ni-note-c">
         <div class="ni-log">
-          <div class="ni-log-i top"><span class="v">v0.4.6.9</span><span class="d">更早版本也逐条分列，整列对齐</span></div>
+          <div class="ni-log-i top"><span class="v">v0.4.6.10</span><span class="d">更早版本默认折叠，点「更早版本」展开</span></div>
+          <div class="ni-log-i"><span class="v">v0.4.6.9</span><span class="d">更早版本逐条分列，整列对齐</span></div>
           <div class="ni-log-i"><span class="v">v0.4.6.8</span><span class="d">更新说明改为按版本分条排版</span></div>
           <div class="ni-log-i"><span class="v">v0.4.6.7</span><span class="d">修复「重启至 OpenWrt」点击无反应</span></div>
-          <div class="ni-log-i"><span class="v">v0.4.6.6</span><span class="d">整装升级保留 nodtap 标记</span></div>
-          <div class="ni-log-sep">更早版本</div>
-          <div class="ni-log-i old"><span class="v">v0.4.6.5</span><span class="d">「游戏加速」开关移入 WiFi 设置页</span></div>
-          <div class="ni-log-i old"><span class="v">v0.4.6.4</span><span class="d">游戏加速改用本地 Game_mode QoS</span></div>
-          <div class="ni-log-i old"><span class="v">v0.4.6.3</span><span class="d">修复一键在线更新下载 0 字节的问题</span></div>
-          <div class="ni-log-i old"><span class="v">v0.4.6.2</span><span class="d">休眠判定放宽，空闲更易进入省电</span></div>
-          <div class="ni-log-i old"><span class="v">v0.4.6.1</span><span class="d">默认禁用双击亮屏，减少待机耗电</span></div>
-          <div class="ni-log-i old"><span class="v">v0.4.6</span><span class="d">首次加入「重启至 OpenWrt」</span></div>
+          <div class="ni-more" id="ni_more">
+            <div class="ni-more-t" id="ni_more_t"><span class="lbl"><span id="ni_more_x">更早版本</span><span class="ar"></span></span></div>
+            <div class="ni-more-b">
+              <div class="ni-log-i old"><span class="v">v0.4.6.6</span><span class="d">整装升级保留 nodtap 标记</span></div>
+              <div class="ni-log-i old"><span class="v">v0.4.6.5</span><span class="d">「游戏加速」开关移入 WiFi 设置页</span></div>
+              <div class="ni-log-i old"><span class="v">v0.4.6.4</span><span class="d">游戏加速改用本地 Game_mode QoS</span></div>
+              <div class="ni-log-i old"><span class="v">v0.4.6.3</span><span class="d">修复一键在线更新下载 0 字节的问题</span></div>
+              <div class="ni-log-i old"><span class="v">v0.4.6.2</span><span class="d">休眠判定放宽，空闲更易进入省电</span></div>
+              <div class="ni-log-i old"><span class="v">v0.4.6.1</span><span class="d">默认禁用双击亮屏，减少待机耗电</span></div>
+              <div class="ni-log-i old"><span class="v">v0.4.6</span><span class="d">首次加入「重启至 OpenWrt」</span></div>
+            </div>
+          </div>
         </div>
       </div>
     </div>
@@ -255,6 +267,12 @@
     function bind() {
         const go = $('#ni_go'); if (go) go.onclick = () => install()
         const ck = $('#ni_chk'); if (ck) ck.onclick = () => check()
+        const mt = $('#ni_more_t'); if (mt) mt.onclick = () => {
+            const w = $('#ni_more'); if (!w) return
+            const on = (' ' + w.className + ' ').indexOf(' open ') >= 0
+            w.className = 'ni-more' + (on ? '' : ' open')
+            const x = $('#ni_more_x'); if (x) x.textContent = on ? '更早版本' : '收起'
+        }
     }
     const ANCHORS = ['#UFIADB_root', '#NET_SIG_MONITOR', '.devices-mon', '#TTYD', '.status-container']
     function pickAnchor() {
