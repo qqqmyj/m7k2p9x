@@ -1,3 +1,27 @@
+U60Pro新面孔 v0.4.6.7（长按电源菜单「重启至 OpenWrt」真正可点）
+
+反汇编 u60pro-devui 确认：长按电源弹出的 menu.html 走专门的点击分支（0x4028c0），
+它不写 /tmp/u60pro-devui.log，且只识别 act:close / act:poweroff / act:reboot 三个
+原生动作（两连击确认），其余 act 一律忽略 → menu.html 里的 act:owrt:go 永远到不了
+屏幕更新桥，点击既没日志也没反应。原厂那个能用的按钮是 openwrt-Mu5250 的
+stock_hook.c 以 LD_PRELOAD 注入原厂屏幕程序 zte_topsw_devui 实现的（自画按钮+截触摸），
+新面孔跑的是另一个程序 u60pro-devui，hook 挂不上，所以改为在高级屏幕侧做同类旁路：
+- 【新增】plugin/owrt-tap.sh：仿 stock_hook.c 直接读 /dev/input——
+  1) 监听电源键 KEY_POWER，按住 >=1.5s 松手（长按菜单已弹出）→ 进入「待命」20 秒；
+  2) 待命后第一次「点击」（<=0.9s、位移 <=30px）：
+       落点在菜单最底部「重启至 OpenWrt」按钮矩形（逻辑 x 18..302 / y 408..462，
+       触摸原始坐标按 180° 翻转换算，与 stock_hook.c 相同）内，
+       且 devui 日志没有新增 tap: click（普通页面一定会写、菜单页不会）
+     → 执行与 owrt_switch 相同的 u60-bootctl persistent（失败写状态兜底）+ sync +
+       1 秒后 reboot；
+  3) 落点不对（关机/重启/取消）、滑动手势、或日志里有 tap: click（普通页）→ 只清待命。
+- 【守护】guard.sh 每轮巡检，owrt-tap 退出即拉起；install.sh 安装/升级后重启它，
+  PANEL-ONLY 也下发 owrt-tap.sh。
+- 【耗电】只在亮屏时 20Hz 轮询触摸/电源键缓冲；息屏 1Hz 睡眠并清空缓冲，几乎为零。
+- 【安全】未装 OpenWrt（无 u60-bootctl）时命中只记日志不重启；窗口/菜单状态不满足
+  不会动作。调试日志 /tmp/u60-owrt-tap.log（含每次电源键长按、点击落点与判定）。
+- 菜单里按钮位置/样式不变（仍由 nf_owrt_menu 按 OpenWrt 是否安装显示/隐藏）。
+
 U60Pro新面孔 v0.4.6.6（修复升级后「双击亮屏禁用」失效）
 
 小改动版本，只修一个升级保留问题，不改 v0.4.6.5 的休眠 / 省电 / 游戏加速逻辑：

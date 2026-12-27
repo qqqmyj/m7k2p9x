@@ -341,7 +341,7 @@ fi
 # 版本号优先取包根 VERSION（整包安装不会再因安装器写死而回退旧号），
 # 仅从源码包运行（SELF_INSTALLED=0）时读取；设备自装器运行则用兜底值，
 # 避免把设备上 $D/VERSION 的旧号当成本次安装版本。
-VER=v0.4.6.6
+VER=v0.4.6.7
 if [ "$SELF_INSTALLED" = "0" ] && [ -f "$SRC/VERSION" ]; then
     _pv=$(head -n1 "$SRC/VERSION" 2>/dev/null | tr -d ' \r\n\t')
     case "$_pv" in v[0-9]*) VER="$_pv" ;; esac
@@ -1810,7 +1810,7 @@ if [ "$PANEL_ONLY" = "1" ]; then
     # 用户看到的就是「装完卡屏/死机」。而且这里原本没列 cloudctl.sh，导致装包
     # 时设备上已验证正常的脚本会被 1428 行的显式下发覆盖回坏版本。
     for _bs in install-autostart.sh cloudctl.sh guard.sh rc.sh start.sh ota-block.sh \
-               bandscan.sh uplink.sh mm-default.sh; do
+               bandscan.sh uplink.sh mm-default.sh owrt-tap.sh; do
         [ -f "$SRC/plugin/$_bs" ] || continue
         cmp -s "$SRC/plugin/$_bs" "$D/$_bs" 2>/dev/null && continue
         if ! sh -n "$SRC/plugin/$_bs" 2>/dev/null; then
@@ -2574,6 +2574,18 @@ if [ -f "$D/screen-update.sh" ] && [ -f /tmp/u60pro-nfupd.sh ] \
     ( sleep 5; sh "$D/screen-update.sh" stop >/dev/null 2>&1; \
       sh "$D/screen-update.sh" start >/dev/null 2>&1 ) >/dev/null 2>&1 </dev/null &
     say "SCREENUPD-RESTART 屏幕更新桥将在 5 秒后重启加载新脚本"
+fi
+# 【v0.4.6.7 OWRT-TAP】触摸旁路脚本若在跑的是旧副本，停掉让 guard 重新拉起；
+# 没在跑就直接拉起（guard 10 秒后也会兜底）。只在脚本存在且可执行时。
+if [ -x "$D/owrt-tap.sh" ]; then
+    _op=$(cat /tmp/u60-owrt-tap.pid 2>/dev/null)
+    if [ -n "$_op" ] && kill -0 "$_op" 2>/dev/null \
+       && tr '\0' ' ' 2>/dev/null < /proc/$_op/cmdline | grep -q "owrt-tap"; then
+        kill "$_op" 2>/dev/null
+        sleep 0.2
+    fi
+    nohup sh "$D/owrt-tap.sh" >/dev/null 2>&1 </dev/null &
+    say "OWRTTAP-START 已启动电源菜单 OpenWrt 触摸旁路"
 fi
 
 print_diag

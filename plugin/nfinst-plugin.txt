@@ -1,6 +1,6 @@
 <!-- [KANO_PLUGIN_START] 新面孔UI一键在线安装 -->
 <!-- [KANO_META] sid=新面孔UI一键在线安装;v=0.0.0 -->
-<!-- @plugin-ver:v0.4.6.6   @compat:0.3.x,1.0.19,1.0.21,1.0.22
+<!-- @plugin-ver:v0.4.6.7   @compat:0.3.x,1.0.19,1.0.21,1.0.22
      新面孔UI一键在线安装（完全公开版，无需授权码）。
      直接从公开 GitHub 仓库下载源码归档并运行包内 install.sh --update。
      不再有任何授权码输入框、授权服务器校验、下载签名或一机一码绑定。 -->
@@ -120,7 +120,7 @@
     </div>
     <div class="ni-note">
       <div class="ni-note-t">更新说明</div>
-      <div class="ni-note-c">v0.4.6.6：修复整装升级后 nodtap 标记丢失、双击亮屏禁用失效（整装/回滚都保留 nodtap 并立即禁用 dtap）；含 v0.4.6.5 游戏加速开关移入 WiFi 设置页、v0.4.6.4 本地 Game_mode QoS、v0.4.6.3 修复一键更新 0 字节下载、v0.4.6.2 休眠判定放宽、v0.4.6.1 双击亮屏持久化禁用（nodtap）与 v0.4.6 重启至 OpenWrt。</div>
+      <div class="ni-note-c">v0.4.6.7：修复长按电源菜单「重启至 OpenWrt」点了没反应——新增 owrt-tap.sh 触摸旁路（仿原厂 stock_hook，读 /dev/input 判定长按电源键 + 按钮落点 + 无 tap: click 日志，命中后 persistent + 重启）；含 v0.4.6.6 nodtap 保留修复、v0.4.6.5 游戏加速开关移入 WiFi 设置页、v0.4.6.4 本地 Game_mode QoS、v0.4.6.3 修复一键更新 0 字节下载、v0.4.6.2 休眠判定放宽、v0.4.6.1 双击亮屏禁用与 v0.4.6 重启至 OpenWrt。</div>
     </div>
     <div class="ni-btns">
       <button class="ni-btn pri" id="ni_go">一键在线安装</button>

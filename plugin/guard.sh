@@ -53,6 +53,12 @@ dtap_alive() {
     [ -n "$p" ] && kill -0 "$p" 2>/dev/null \
         && tr '\0' ' ' 2>/dev/null < /proc/$p/cmdline | grep -q "dtap"
 }
+# 【v0.4.6.7 OWRT-TAP】电源菜单「重启至 OpenWrt」触摸旁路是否在跑
+owrttap_alive() {
+    p=$(cat /tmp/u60-owrt-tap.pid 2>/dev/null)
+    [ -n "$p" ] && kill -0 "$p" 2>/dev/null \
+        && tr '\0' ' ' 2>/dev/null < /proc/$p/cmdline | grep -q "owrt-tap"
+}
 
 # 电池与充电（屏幕设置存在 devui.conf：ds 直供电开关，chg_cap 充电上限 %，chg_cur 限流 mA，0 = 关）。
 # 直供电开：插着电时先充到充电上限，到了就让电池停住（不充不放），设备用充电器的电；
@@ -342,6 +348,21 @@ while true; do
                 glog "dtap gone, restarted pid $(cat /tmp/u60-dtap.pid 2>/dev/null)"
             elif [ "${dtwarn:-0}" = 0 ]; then
                 glog "dtap gone and failed to start"; dtwarn=1
+            fi
+        fi
+    fi
+    # 【v0.4.6.7 OWRT-TAP】电源菜单「重启至 OpenWrt」触摸旁路守护：退出就拉起来。
+    # 脚本只在亮屏时读事件、息屏 1Hz 睡眠；没装 OpenWrt 时命中只记日志不重启。
+    if [ -x "$D/owrt-tap.sh" ]; then
+        if owrttap_alive; then
+            otwarn=0
+        else
+            nohup sh "$D/owrt-tap.sh" >/dev/null 2>&1 </dev/null &
+            sleep 1
+            if owrttap_alive; then
+                glog "owrt-tap gone, restarted pid $(cat /tmp/u60-owrt-tap.pid 2>/dev/null)"
+            elif [ "${otwarn:-0}" = 0 ]; then
+                glog "owrt-tap gone and failed to start"; otwarn=1
             fi
         fi
     fi
