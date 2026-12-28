@@ -1,6 +1,6 @@
 <!-- [KANO_PLUGIN_START] 新面孔UI一键在线安装 -->
 <!-- [KANO_META] sid=新面孔UI一键在线安装;v=0.0.0 -->
-<!-- @plugin-ver:v0.4.7.1   @compat:0.3.x,1.0.19,1.0.21,1.0.22
+<!-- @plugin-ver:v0.4.7.2   @compat:0.3.x,1.0.19,1.0.21,1.0.22
      新面孔UI一键在线安装（公开源在线安装 + 本地安装包离线安装）。
      在线：从公开 GitHub 仓库下载源码归档；离线：把本机 .nfenc / .tar.gz 传到设备安装。
      解开后均运行包内 install.sh --update，仍做 gzip / tar / SHA256SUMS 校验。 -->
@@ -75,9 +75,13 @@
     const DEV = '/data/plugins/u60pro-devui'
     const REPO = 'qqqmyj/m7k2p9x'
     const BRANCH = 'main'
+    // v0.4.7.2：jsDelivr 的 @main 分支缓存最长 12 小时且清不掉，改以 gh-proxy
+    // 转发 raw（缓存 60 秒）为首选，jsDelivr / raw 仅作兜底；多源取最高不变。
     const VERSION_URLS = [
-        `https://fastly.jsdelivr.net/gh/${REPO}@${BRANCH}/VERSION`,
+        `https://cdn.gh-proxy.com/https://raw.githubusercontent.com/${REPO}/${BRANCH}/VERSION`,
+        `https://gh-proxy.com/https://raw.githubusercontent.com/${REPO}/${BRANCH}/VERSION`,
         `https://cdn.jsdelivr.net/gh/${REPO}@${BRANCH}/VERSION`,
+        `https://fastly.jsdelivr.net/gh/${REPO}@${BRANCH}/VERSION`,
         `https://raw.githubusercontent.com/${REPO}/${BRANCH}/VERSION`
     ]
     const ARCHIVE_URLS = [
@@ -141,12 +145,13 @@
       <div class="ni-note-t">更新说明</div>
       <div class="ni-note-c">
         <div class="ni-log">
-          <div class="ni-log-i top"><span class="v">v0.4.7.1</span><span class="d">亮屏点击更跟手；周期刷新改为按时间</span></div>
+          <div class="ni-log-i top"><span class="v">v0.4.7.2</span><span class="d">修复「检查更新」拿不到最新版本</span></div>
+          <div class="ni-log-i"><span class="v">v0.4.7.1</span><span class="d">亮屏点击更跟手；周期刷新改为按时间</span></div>
           <div class="ni-log-i"><span class="v">v0.4.7</span><span class="d">新增透明玻璃效果开关；页面无变化不重写</span></div>
-          <div class="ni-log-i"><span class="v">v0.4.6.10</span><span class="d">设置恢复速率单位开关（Mbps / MB/s）</span></div>
           <div class="ni-more" id="ni_more">
             <div class="ni-more-t" id="ni_more_t"><span class="lbl"><span id="ni_more_x">更早版本</span><span class="ar"></span></span></div>
             <div class="ni-more-b">
+              <div class="ni-log-i old"><span class="v">v0.4.6.10</span><span class="d">设置恢复速率单位开关（Mbps / MB/s）</span></div>
               <div class="ni-log-i old"><span class="v">v0.4.6.9</span><span class="d">夜间深度省电；双击亮屏可开关；自动息屏默认30秒</span></div>
               <div class="ni-log-i old"><span class="v">v0.4.6.8</span><span class="d">新增本地安装包；更新说明重排折叠</span></div>
               <div class="ni-log-i old"><span class="v">v0.4.6.7</span><span class="d">修复「重启至 OpenWrt」点击无反应</span></div>

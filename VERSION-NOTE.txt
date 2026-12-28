@@ -1,3 +1,18 @@
+U60Pro新面孔 v0.4.7.2（修复「检查更新」拿不到最新版本）
+
+小修复版本，基于 v0.4.7.1（其余功能与设置均不变）：
+- 【修复】ufi 插件「检查更新」偶发/持续显示旧版本号（如 v0.4.7）：
+  jsDelivr 的 @main 分支文件缓存最长 12 小时且 purge 后 Fastly 节点仍可能返回旧内容。
+  版本检测改为优先走 gh-proxy 转发的 raw（缓存 60 秒），依次为
+  cdn.gh-proxy.com → gh-proxy.com → cdn.jsdelivr.net → fastly.jsdelivr.net →
+  raw.githubusercontent.com，多源取最高版本号的逻辑保留。
+- 【说明】「一键在线安装」下载走 gh-proxy / codeload 的 main 归档（不缓存），
+  所以即使旧卡片的「远端版本」显示滞后，装出来的仍是最新版本；
+  本次更新后新卡片即可正确显示 v0.4.7.2。
+- nf-install.js 与 nfinst-plugin.txt 两份同步更新，@plugin-ver 为 v0.4.7.2，
+  更新说明默认展示最新 3 条（v0.4.7.2、v0.4.7.1、v0.4.7），v0.4.6.10 及更早
+  共 11 条收进「更早版本」折叠区；SHA256SUMS 重算。
+
 U60Pro新面孔 v0.4.7.1（亮屏点击更跟手 + 周期刷新改为按时间）
 
 小改动版本，基于 v0.4.7（透明玻璃开关、页面无变化不重写、速率单位开关、
