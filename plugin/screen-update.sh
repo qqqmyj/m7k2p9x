@@ -132,6 +132,24 @@ nf_ws_wakecheck() {   # 0=该唤醒（亮屏 / USB 网卡接入）；背光读�
     done
     return 1
 }
+nf_ws_keeponline() {   # 0=保持在线、不进休眠断网：插着充电器 / WiFi 中继已开启
+    # 充电器判定同 guard.sh 的 plugged()：给外设供电（Type-C 作为 source）不算；
+    # 直供电放电期间 usb/online 可能为 0，所以再看 charger_zte/present_mbb。
+    _nf_pr=
+    read -r _nf_pr 2>/dev/null < /sys/class/typec/port0/power_role
+    case "$_nf_pr" in
+        *'[source]'*) ;;
+        *)
+            _nf_c=0; read -r _nf_c 2>/dev/null < /sys/class/power_supply/usb/online
+            [ "$_nf_c" = 1 ] && return 0
+            _nf_c=0; read -r _nf_c 2>/dev/null < /sys/class/power_supply/charger_zte/present_mbb
+            [ "$_nf_c" = 1 ] && return 0
+            ;;
+    esac
+    # 中继开着（含在线 / 连接中 / 重连中 / 网页认证等待）：关 WiFi 会直接切断中继
+    [ -f /data/plugins/u60-wifi-repeater/enabled ] && return 0
+    return 1
+}
 nf_ws_enter() {    # 进休眠：关 WiFi + 关移动数据，记下「哪些是我们关的」
     _nf_w=$(nf_wifi_cur); _nf_wm=0
     if [ "$_nf_w" = "1" ]; then nf_wifi_set 0 && _nf_wm=1; fi
@@ -202,11 +220,13 @@ nf_deep_active() {   # 0=当前允许断网（开关开 + 在时段内）
 }
 nf_ws_tick() {
     if [ -f "$NFWS_STATE" ]; then
-        if nf_ws_wakecheck || ! nf_deep_active; then nf_ws_wake; fi
+        if nf_ws_wakecheck || ! nf_deep_active || nf_ws_keeponline; then nf_ws_wake; fi
         return 0
     fi
     if ! nf_deep_active; then NFWS_SINCE=0; return 0; fi
     if [ "${_idle_on:-0}" != 1 ]; then NFWS_SINCE=0; return 0; fi
+    # 【不断网豁免】插着充电器 / WiFi 中继开着：不进休眠断网（屏幕照常自动息屏）
+    if nf_ws_keeponline; then NFWS_SINCE=0; return 0; fi
     _nf_now=$(date +%s)
     # 首次进入空闲记起点；系统时间回拨（NTP 校时）时重记，避免永远等不到
     [ "${NFWS_SINCE:-0}" -gt 0 ] || NFWS_SINCE=$_nf_now
@@ -924,6 +944,45 @@ nf_glass_toggle() {
     nf_glass_restart
 }
 
+# ── 中继「断网自动回落流量」开关（屏幕「WiFi 中继」页，点击 act:nfrlfall:toggle）──
+# 状态文件 /data/plugins/u60-wifi-repeater/no-fallback：存在 = 关闭（上游断网时只重连 WiFi，
+# 不切到 SIM 卡流量）；不存在 = 开启（默认，保持原来的自动回落行为）。
+# 由 backend.sh auto-fallback on|off 维护；画面上的开关行由这里烙进 uplink.html。
+RLFALL_HTML="$D/ui/subpages/uplink.html"
+RLFALL_FLAG=/data/plugins/u60-wifi-repeater/no-fallback
+RLFALL_LINE_ON='    <a href="act:nfrlfall:toggle" class="rlfall"><span class="rlf-t">断网自动回落流量</span><span class="rlf-s">已开启 · 断网时切到 SIM 流量</span><span class="sw on"><span class="kn"></span></span></a>'
+RLFALL_LINE_OFF='    <a href="act:nfrlfall:toggle" class="rlfall"><span class="rlf-t">断网自动回落流量</span><span class="rlf-s">已关闭 · 断网只重连 WiFi，不走 SIM 流量</span><span class="sw off"><span class="kn"></span></span></a>'
+nf_rlfall_bake() {
+    [ -f "$RLFALL_HTML" ] || return 0
+    grep -q '<!--NFRLFALL-BEGIN-->' "$RLFALL_HTML" 2>/dev/null || return 0
+    if [ -f "$RLFALL_FLAG" ]; then _fline="$RLFALL_LINE_OFF"; _fst=off; else _fline="$RLFALL_LINE_ON"; _fst=on; fi
+    _fcur=$(awk '/<!--NFRLFALL-BEGIN-->/{f=1;next} /<!--NFRLFALL-END-->/{f=0} f && NF{print;exit}' "$RLFALL_HTML" 2>/dev/null)
+    [ "$_fcur" = "$_fline" ] && return 0
+    awk -v line="$_fline" '
+        /<!--NFRLFALL-BEGIN-->/ { inb=1; print; print line; next }
+        /<!--NFRLFALL-END-->/   { inb=0; print; next }
+        { if (!inb) print }
+    ' "$RLFALL_HTML" > "$RLFALL_HTML.nfrl.$$" 2>/dev/null \
+        && mv -f "$RLFALL_HTML.nfrl.$$" "$RLFALL_HTML" 2>/dev/null \
+        && say "rlfall-ui: $_fst"
+    rm -f "$RLFALL_HTML.nfrl.$$" 2>/dev/null
+    return 0
+}
+nf_rlfall_toggle() {
+    if [ -f "$RLFALL_FLAG" ]; then _ftgt=on; else _ftgt=off; fi
+    mkdir -p "${RLFALL_FLAG%/*}" 2>/dev/null || true
+    if [ -f /data/plugins/u60-wifi-repeater/backend.sh ]; then
+        sh /data/plugins/u60-wifi-repeater/backend.sh auto-fallback "$_ftgt" >/dev/null 2>&1 || true
+    fi
+    # 兜底：backend 不在/失败时也保证标记文件与界面一致（on=恢复自动回落）
+    if [ "$_ftgt" = off ]; then : > "$RLFALL_FLAG" 2>/dev/null; chmod 600 "$RLFALL_FLAG" 2>/dev/null
+    else rm -f "$RLFALL_FLAG" 2>/dev/null; fi
+    say "rlfall: $_ftgt"
+    nf_rlfall_bake
+    # 页面被屏幕程序缓存，切换后与玻璃开关一样重启屏幕程序让新开关行生效
+    nf_glass_restart
+}
+
 quick_check() {
     [ -f "$ST" ] || return 0
     _age=$(( $(date +%s) - $(stat -c %Y "$ST" 2>/dev/null || echo 0) ))
@@ -941,6 +1000,7 @@ run() {
     nf_deep_bake
     nf_dtap_bake
     nf_glass_bake
+    nf_rlfall_bake
     [ -f "$D/tools/glass-mode.sh" ] && sh "$D/tools/glass-mode.sh" apply >/dev/null 2>&1
     bake
     off=0
@@ -972,7 +1032,7 @@ run() {
                 #  2) 日志里是 act=act:nfup:go（act= 前缀 + href 原值）
                 # v0.3.8.53：同时匹配 act:nfup:* 与 act:nfreset:*
                 hit=$(tail -c +$((off + 1)) "$LOG" 2>/dev/null \
-                      | grep -o -e 'act:nfup:[a-z]*' -e 'act:nfreset:[a-z]*' -e 'act:owrt:[a-z]*' -e 'act:gameacc:[a-z]*' -e 'act:nfdeep:[a-z0-9:]*' -e 'act:nfdtap:[a-z]*' -e 'act:nfglass:[a-z]*' | tail -n 1)
+                      | grep -o -e 'act:nfup:[a-z]*' -e 'act:nfreset:[a-z]*' -e 'act:owrt:[a-z]*' -e 'act:gameacc:[a-z]*' -e 'act:nfdeep:[a-z0-9:]*' -e 'act:nfdtap:[a-z]*' -e 'act:nfglass:[a-z]*' -e 'act:nfrlfall:[a-z]*' | tail -n 1)
                 off=$sz
                 case "${hit:-}" in
                     act:nfup:go)         say "tap go";    online_update ;;
@@ -987,6 +1047,7 @@ run() {
                     act:nfdeep:eh:u)     say "tap deep+";    nf_deep_step eh 1 ;;
                     act:nfdtap:toggle)   say "tap dtap";    nf_dtap_toggle ;;
                     act:nfglass:toggle)  say "tap glass";   nf_glass_toggle ;;
+                    act:nfrlfall:toggle) say "tap rlfall";  nf_rlfall_toggle ;;
                     *) : ;;
                 esac
             fi
@@ -995,7 +1056,7 @@ run() {
         # 息屏时保持原来的 60 秒一次，避免多耗电。
         _nf_gap=$(( _nf_now - _nf_last ))
         if { [ "$_idle_on" = 1 ] && [ "$_nf_gap" -ge 60 ]; } || { [ "$_idle_on" != 1 ] && [ "$_nf_gap" -ge 20 ]; }; then
-            bake; nf_owrt_menu; nf_game_bake; nf_deep_bake; nf_dtap_bake; nf_glass_bake
+            bake; nf_owrt_menu; nf_game_bake; nf_deep_bake; nf_dtap_bake; nf_glass_bake; nf_rlfall_bake
             _nf_last=$_nf_now
         fi
     done

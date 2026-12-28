@@ -341,7 +341,7 @@ fi
 # 版本号优先取包根 VERSION（整包安装不会再因安装器写死而回退旧号），
 # 仅从源码包运行（SELF_INSTALLED=0）时读取；设备自装器运行则用兜底值，
 # 避免把设备上 $D/VERSION 的旧号当成本次安装版本。
-VER=v0.4.7.2
+VER=v0.4.7.3
 if [ "$SELF_INSTALLED" = "0" ] && [ -f "$SRC/VERSION" ]; then
     _pv=$(head -n1 "$SRC/VERSION" 2>/dev/null | tr -d ' \r\n\t')
     case "$_pv" in v[0-9]*) VER="$_pv" ;; esac
@@ -516,7 +516,7 @@ ui_enhance() {
         # 设备 ui-extra 里没有 → [ -f ] 失败 → continue → style.css 永远补不上，
         # 通知栏就只能用旧定义（缺 .nbbflat/.nbqi → 亮度条压按钮、图标压文字）。
         # 这三个文件必须跟着一起铺，才能保证后续追加有源可用。
-        for f in v-nbar.css v-mband.css v-nfupd.css v-nfx.css v-mmnode.css v064.css v065.css v068.css v069.css v0610.css v0611.css v0613.css v0614.css v0615.css v0616.css v0617.css v0618.css v0619.css v0620.css v0621.css adblock.html mihomo.html mmnode.html; do
+        for f in v-nbar.css v-mband.css v-nfupd.css v-nfx.css v-mmnode.css v-rlfall.css v064.css v065.css v068.css v069.css v0610.css v0611.css v0613.css v0614.css v0615.css v0616.css v0617.css v0618.css v0619.css v0620.css v0621.css adblock.html mihomo.html mmnode.html; do
             [ -f "$c/$f" ] || continue
             case "$f" in
                 # 【v0.3.8.40 修复 · 状态栏样式源文件永远不刷新】
@@ -887,7 +887,7 @@ AWKEOF
         #   圆环占位盒高度为 0 → 屏幕程序 html_view_rect("#nfxd-ring") 拿不到
         #   rw>40 && rh>40 → 环不画，环内上下行文字挤成一列。
         #   真机表现：网络页没有彩色圆环（与已装新版 CSS 的设备对比明显不同）。
-        for _cf in v-mband.css v-nfupd.css v-nbar.css v-nfx.css v-mmnode.css v-hsrdetail.css; do
+        for _cf in v-mband.css v-nfupd.css v-nbar.css v-nfx.css v-mmnode.css v-hsrdetail.css v-rlfall.css; do
             _csrc=""
             [ -f "$SRC/plugin/ui-extra/$_cf" ] && _csrc="$SRC/plugin/ui-extra/$_cf"
             [ -z "$_csrc" ] && [ -f "$UE/$_cf" ] && _csrc="$UE/$_cf"
@@ -923,6 +923,8 @@ AWKEOF
                 v-mmnode.css) _mk='NF-MMNODE v0.3.9.4' ;;
                 # 【v0.4.1】高铁模式详情页样式段，标记用版本签名。
                 v-hsrdetail.css) _mk='NF-HSRDET v0.4.1' ;;
+                # 中继页「断网自动回落流量」开关行样式（v0.4.7.3 新增）
+                v-rlfall.css)   _mk='NF-RL-FALLBACK' ;;
                 *) _mk='' ;;
             esac
             [ -n "$_mk" ] || continue

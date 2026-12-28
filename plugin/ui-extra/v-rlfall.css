@@ -1,0 +1,16 @@
+/* ==== NF-RL-FALLBACK ==== 中继页「断网自动回落流量」开关行 */
+body.wifi .card.rlcfg a.rlfall {
+  display: block; position: relative; box-sizing: border-box;
+  margin-top: 10px; padding: 9px 52px 9px 12px;
+  border-radius: 10px; text-decoration: none; color: inherit;
+  background: rgba(127,127,127,.10); border: 1px solid rgba(127,127,127,.18);
+}
+body.wifi .card.rlcfg a.rlfall .rlf-t { display: block; font-size: 13px; line-height: 18px; font-weight: 600; }
+body.wifi .card.rlcfg a.rlfall .rlf-s { display: block; font-size: 11px; line-height: 15px; opacity: .62; margin-top: 1px; }
+body.wifi .card.rlcfg a.rlfall .sw {
+  position: absolute; right: 10px; top: 50%; width: 38px; height: 22px;
+  margin-top: -11px; border-radius: 11px; float: none;
+}
+body.wifi .card.rlcfg a.rlfall .sw .kn { top: 3px; width: 16px; height: 16px; border-radius: 8px; }
+body.wifi .card.rlcfg a.rlfall .sw.off .kn { left: 3px; }
+body.wifi .card.rlcfg a.rlfall .sw.on .kn { left: 19px; }

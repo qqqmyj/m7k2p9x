@@ -507,6 +507,49 @@ worker() {
   rules
   phase checking
   lease_hash=$(sha256sum "$RUN/lease" | cut -d' ' -f1)
+  # 【no-fallback】上游断网且用户关闭了「断网自动回落流量」：不 restore、不切 SIM 流量。
+  # 保持网卡 managed、iptables 与 ip rule（表 39933 的默认路由仍指向上游网卡），
+  # 原地重连同一条上游 WiFi；连不上就回 checking、由检查循环稍后再试。
+  # 阶段只写 associating/dhcp/checking：boot.sh 不认 reconnecting，会去扫描/还原。
+  reconnect_same_upstream() {
+    phase associating
+    rm -f "$RUN/online-body" "$RUN/portal-needed" "$RUN/portal-url" "$RUN/lease" 2>/dev/null || true
+    owned_kill "$RUN/dhcp.pid" "$ROOT/dhcp-hook.sh"
+    owned_kill "$RUN/wpa.pid" "$RUN/wpa.conf"
+    if [ ! -s "$RUN/wpa.conf" ]; then phase checking; return 0; fi
+    : > "$RUN/wpa.log"
+    wpa_supplicant -B -D nl80211 -i "$IF" -c "$RUN/wpa.conf" -P "$RUN/wpa.pid" -f "$RUN/wpa.log" 9>&- 8>&- || true
+    _rc_n=0
+    _rc_loose=0
+    while ! wpa_cli -p "$RUN/wpa-ctrl" -i "$IF" status 2>/dev/null | grep -q '^wpa_state=COMPLETED$'; do
+      [ -f "$ROOT/enabled" ] && [ ! -f "$RUN/stop" ] || { result=stopped; exit 0; }
+      _rc_n=$((_rc_n+1))
+      if [ "$_rc_n" -ge 30 ] && [ "$_rc_loose" = 0 ]; then
+        _rc_loose=1
+        sed -i '/^ bssid=/d;/^ scan_freq=/d' "$RUN/wpa.conf" 2>/dev/null || true
+        owned_kill "$RUN/wpa.pid" "$RUN/wpa.conf"
+        wpa_supplicant -B -D nl80211 -i "$IF" -c "$RUN/wpa.conf" -P "$RUN/wpa.pid" -f "$RUN/wpa.log" 9>&- 8>&- || true
+      fi
+      if [ "$_rc_n" -ge 60 ]; then phase checking; return 0; fi
+      sleep 1
+    done
+    phase dhcp
+    chmod 700 "$ROOT/dhcp-hook.sh" 2>/dev/null || true
+    nohup udhcpc -f -i "$IF" -s "$ROOT/dhcp-hook.sh" -p "$RUN/dhcp.pid" -t 5 -T 3 -n > "$RUN/dhcp.log" 2>&1 </dev/null 9>&- 8>&- &
+    _rc_n=0
+    while [ ! -f "$RUN/lease" ]; do
+      [ -f "$ROOT/enabled" ] && [ ! -f "$RUN/stop" ] || { result=stopped; exit 0; }
+      _rc_n=$((_rc_n+1))
+      if [ "$_rc_n" -ge 30 ]; then
+        owned_kill "$RUN/dhcp.pid" "$ROOT/dhcp-hook.sh"
+        phase checking; return 0
+      fi
+      sleep 1
+    done
+    rules
+    phase checking
+    return 0
+  }
   failures=0
   link_failures=0
   # 这一次会话有没有真的上过网，以及"连不上网"是从什么时候开始的：
@@ -557,7 +600,14 @@ worker() {
         fi
       elif ping -I "$IF" -c 1 -W 2 1.1.1.1 >/dev/null 2>&1 || ping -I "$IF" -c 1 -W 2 223.5.5.5 >/dev/null 2>&1; then failures=0; else failures=$((failures+1)); fi
     fi
-    [ "$link_failures" -lt 3 ] || { result=fallback; exit 0; }
+    if [ "$link_failures" -ge 3 ]; then
+      if [ -f "$ROOT/no-fallback" ]; then
+        reconnect_same_upstream
+        failures=0; link_failures=0; portal_wait=0; no_service_since=
+        continue
+      fi
+      result=fallback; exit 0
+    fi
     # 【2026-12-04 PORTAL】处在网页认证等待期时不能用 failures 触发换热点；
     # 认证页有回应就说明热点本身是好的，只是还没登录。
     if [ "$failures" = 0 ] && [ "${portal_wait:-0}" -eq 0 ]; then
@@ -598,6 +648,11 @@ worker() {
       # 在 30 分钟内跳开它。有回应（例如需要网页登录）就不算，照旧走掉线重连。
       [ -n "$no_service_since" ] || no_service_since=$now
       if [ $((now - no_service_since)) -ge 45 ]; then
+        if [ -f "$ROOT/no-fallback" ]; then
+          reconnect_same_upstream
+          failures=0; link_failures=0; portal_wait=0; no_service_since=
+          continue
+        fi
         unusable_band=2
         if [ "$IF" = wlan2 ]; then unusable_band=5; fi
         unusable_ssid=$(cat "$RUN/selected-ssid" 2>/dev/null || true)
@@ -614,6 +669,11 @@ worker() {
       # 就被 fallback 踢掉——正是酒店 WiFi「连上又自己断」的原因。
       # 超过 10 分钟还没认证通过，才允许走正常失败流程，避免永久占着热点。
       if [ "$portal_wait" -ge 120 ]; then
+        if [ -f "$ROOT/no-fallback" ]; then
+          reconnect_same_upstream
+          failures=0; link_failures=0; portal_wait=0; no_service_since=
+          continue
+        fi
         result=fallback; exit 0
       fi
       if [ $((portal_wait % 12)) -eq 0 ]; then
@@ -622,7 +682,13 @@ worker() {
         printf '%s' "$portal_url" > "$RUN/portal-url" 2>/dev/null
       fi
       phase checking
-    elif [ "$failures" -ge 3 ]; then result=fallback; exit 0;
+    elif [ "$failures" -ge 3 ]; then
+      if [ -f "$ROOT/no-fallback" ]; then
+        reconnect_same_upstream
+        failures=0; link_failures=0; portal_wait=0; no_service_since=
+        continue
+      fi
+      result=fallback; exit 0;
     else phase checking; fi
     sleep 5
   done
@@ -693,6 +759,8 @@ status() {
   # 连上了 Wi-Fi、拿到了地址，但一直没能上网：自动连接已暂停，等用户自己处理。
   paused_no_internet=false; paused_ssid=; paused_reason=; [ ! -f "$ROOT/paused-no-internet" ] || { paused_no_internet=true; paused_ssid=$(sed -n '1p' "$ROOT/paused-no-internet" 2>/dev/null | tr -d '[:cntrl:]' || true); paused_reason=$(sed -n '2p' "$ROOT/paused-no-internet" 2>/dev/null | tr -d '[:cntrl:]' || true); }
   printf '%s\n' "$paused_ssid" | grep -qE '^([0-9a-f]{2}){1,32}$' || paused_ssid=
+  # 断网自动回落流量开关（默认开启=允许回落；标记文件存在=关闭，断网只重连 WiFi 不切 SIM）
+  no_fallback=false; [ -f "$ROOT/no-fallback" ] && no_fallback=true || true
   band_locked=false; [ -f "$RUN/band-locked" ] && band_locked=true || true
   band_has_saved=false
   for profile in "$ROOT/profiles/$active_band"-*.conf; do [ ! -f "$profile" ] || { band_has_saved=true; break; }; done
@@ -720,7 +788,7 @@ status() {
   fi
   [ -n "$portal_url_raw" ] || portal_url_raw=$(portal_detect_url 2>/dev/null | tr -d '\r\n')
   portal_url_j=$(printf '%s' "$portal_url_raw" | json_escape)
-  printf '{"phase":"%s","version":"0.3.2","enabled":%s,"toggle":%s,"plugin_version":"%s","needs_rearm":%s,"auto_connect":%s,"paused_no_internet":%s,"paused_ssid_hex":"%s","paused_reason":"%s","band_locked":%s,"saved_wifi":%s,"saved_ssid_hex":"%s","band":%s,"ssid_hex":"%s","band_has_saved":%s,"other_band":%s,"other_band_has_saved":%s,"portal":%s,"portal_url":"%s"}\n' "$state" "$enabled" "$toggle" "$plugin_version" "$needs_rearm" "$auto_connect" "$paused_no_internet" "$paused_ssid" "$paused_reason" "$band_locked" "$saved_wifi" "$saved_ssid" "$active_band" "$selected_ssid" "$band_has_saved" "$other_band" "$other_band_has_saved" "$portal_need" "$portal_url_j"
+  printf '{"phase":"%s","version":"0.3.2","enabled":%s,"toggle":%s,"plugin_version":"%s","needs_rearm":%s,"auto_connect":%s,"paused_no_internet":%s,"no_fallback":%s,"paused_ssid_hex":"%s","paused_reason":"%s","band_locked":%s,"saved_wifi":%s,"saved_ssid_hex":"%s","band":%s,"ssid_hex":"%s","band_has_saved":%s,"other_band":%s,"other_band_has_saved":%s,"portal":%s,"portal_url":"%s"}\n' "$state" "$enabled" "$toggle" "$plugin_version" "$needs_rearm" "$auto_connect" "$paused_no_internet" "$no_fallback" "$paused_ssid" "$paused_reason" "$band_locked" "$saved_wifi" "$saved_ssid" "$active_band" "$selected_ssid" "$band_has_saved" "$other_band" "$other_band_has_saved" "$portal_need" "$portal_url_j"
 }
 scan() {
   # 【v0.3.8.38 修复 · 扫描失败】
@@ -853,6 +921,14 @@ control() {
 case "${1:-}" in
   check) check;;
   status) status;;
+  # 断网自动回落流量开关：on=允许（默认，保持原行为）；off=不回落（只重连 WiFi、不切 SIM）
+  auto-fallback)
+    case "${2:-}" in
+      on) rm -f "$ROOT/no-fallback";;
+      off) : > "$ROOT/no-fallback"; chmod 600 "$ROOT/no-fallback" 2>/dev/null || true;;
+      *) echo 'usage: backend.sh auto-fallback on|off'; exit 1;;
+    esac
+    status;;
   enable|disable|disconnect|resume|retry-disconnect|band2|band5) control "$1";;
   enable-boot) control enable-boot "${2:-}";;
   band-boot) control band-boot "${2:-}";;
@@ -990,5 +1066,5 @@ case "${1:-}" in
   dns-sync) [ -f "$ROOT/enabled" ] && [ -f "$RUN/lease" ] && [ -f "$RUN/rules-owned" ] && resolver_start;;
   dns-guard) resolver_guard;;
   dhcp) dhcp "${2:-}";;
-  *) echo 'usage: backend.sh enable|disable|band2|band5|scan|status|start|disconnect|resume|restore|profiles|profiles-json|forget'; exit 1;;
+  *) echo 'usage: backend.sh enable|disable|band2|band5|scan|status|start|disconnect|resume|restore|profiles|profiles-json|forget|auto-fallback'; exit 1;;
 esac

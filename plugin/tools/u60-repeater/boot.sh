@@ -135,6 +135,12 @@ while :; do
   case "$phase" in
     online) attempt=0; busy_cycles=0; sleep 10 4>&-; continue;;
     switching|associating|dhcp|checking)
+      # 【no-fallback】用户关闭「断网自动回落流量」后，上游断网时 worker 会故意停在
+      # associating/dhcp/checking 原地重连，这不是卡死；不能走 retry-disconnect
+      #（那会 restore 并把流量切回 SIM 卡）。
+      if [ -f "$ROOT/no-fallback" ] && [ -f "$RUN/worker-owner" ] && [ "$phase" != switching ]; then
+        sleep 10 4>&-; continue
+      fi
       busy_cycles=$((busy_cycles+1))
       if [ "$busy_cycles" -lt 15 ]; then sleep 10 4>&-; continue; fi
       log_boot stale_connection

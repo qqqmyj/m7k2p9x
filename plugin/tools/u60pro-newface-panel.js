@@ -1229,6 +1229,7 @@ true`
 
     const RP_ON = `sh ${RP}/backend.sh enable 2>&1 | tail -1`
     const RP_OFF = `sh ${RP}/backend.sh disable 2>&1 | tail -1`
+    const RP_FALLBACK = v => `sh ${RP}/backend.sh auto-fallback ${v} 2>&1 | tail -1`
     const rpBandCmd = b => `R=${RP}; echo ${b} > $R/band` + (b === 2 || b === 5 ? `; if [ -f $R/enabled ]; then sh $R/backend.sh band${b} 2>&1 | tail -1; else echo band_set; fi` : '')
     const RP_SCAN = `sh ${RP}/scanjson.sh 2>&1 | tail -1`
     const rpForgetCmd = key => `sh ${RP}/backend.sh forget '${key}' 2>&1 | tail -1`
@@ -1585,6 +1586,7 @@ true`
   <div class="nf-note bad">中继引擎未安装：缺少 ${esc(RP)}/backend.sh。重新安装本程序会自带引擎。</div>
 </div>`
         const on = rp.enabled === true
+        const noFb = rp.no_fallback === true
         const band = +rp.band === 2 ? 2 : 5
         const [ptxt, pcls] = rpPhase(rp.phase)
         const cur = hexToText(rp.ssid_hex)
@@ -1660,6 +1662,11 @@ true`
     <button data-a="up:band:2" class="${band === 2 ? 'on' : ''}" ${rpBusy2 ? 'disabled' : ''}>2.4G</button>
     <button data-a="up:band:5" class="${band === 5 ? 'on' : ''}" ${rpBusy2 ? 'disabled' : ''}>5G</button>
   </div></div>
+  <div class="nf-row" style="margin-top:6px"><span>断网自动回落流量</span><div class="nf-seg">
+    <button data-a="up:fallback:on" class="${noFb ? '' : 'on'}" ${rpBusy2 ? 'disabled' : ''}>开启</button>
+    <button data-a="up:fallback:off" class="${noFb ? 'on' : ''}" ${rpBusy2 ? 'disabled' : ''}>关闭</button>
+  </div></div>
+  <div class="nf-note">开启：上游断网时自动切回 SIM 卡流量；关闭：只反复重连 WiFi，不切 SIM 流量。</div>
   <div class="nf-btns" style="margin-top:10px">
     <button class="pri" data-a="up:on" ${on || rpBusy2 ? 'disabled' : ''}>开启中继</button>
     <button data-a="up:off" ${!on || rpBusy2 ? 'disabled' : ''}>停止中继</button>
@@ -2812,6 +2819,14 @@ echo SETOK`, 20000)
                 pkgPendingName = ''; pkgPendingSize = ''
                 await render()
                 return installPkgFile(f, '本地上传更新')
+            }
+            if (a === 'up:fallback:on' || a === 'up:fallback:off') {
+                rpBusy2 = true; await render()
+                try {
+                    await sh(RP_FALLBACK(a === 'up:fallback:on' ? 'on' : 'off'), 60000)
+                    toast(a === 'up:fallback:on' ? '已开启：断网自动回落流量' : '已关闭：断网只重连 WiFi，不切 SIM 流量', 'green')
+                } catch (e) { toast(e.message, 'red') }
+                rpBusy2 = false; return refresh()
             }
             if (a === 'up:on' || a === 'up:off') {
                 rpBusy2 = true; await render()
