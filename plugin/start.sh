@@ -315,6 +315,16 @@ migrate_legacy_ui
 C="$DEVUI_DIR/devui.conf"
 [ ! -s "$C" ] && [ -s "$C.bak" ] && cp -f "$C.bak" "$C" && sync
 migrate_autooff_default
+# 透明玻璃效果关闭时屏幕程序靠 /tmp/nf-noglass 跳过 3D 玻璃绘制；
+# /tmp 重启会清空，这里每次启动按 /data/.nf-glass-off 标记恢复。
+sync_glass_flag() {
+    if [ -f /data/.nf-glass-off ]; then
+        : > /tmp/nf-noglass 2>/dev/null
+    else
+        rm -f /tmp/nf-noglass 2>/dev/null
+    fi
+}
+sync_glass_flag
 # 用户在 2333 插件里选了「还原系统桌面」：屏幕留给原厂界面，只起后端数据服务
 if [ -f "$DEVUI_DIR/vendor-ui" ]; then
     start_datad_legacy

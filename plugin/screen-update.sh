@@ -317,7 +317,12 @@ bake() {
         { if (!inblk) print }
     ' "$PAGE" > "$_tmp" 2>/dev/null
     if [ -s "$_tmp" ]; then
-        mv -f "$_tmp" "$PAGE" 2>/dev/null || rm -f "$_tmp"
+        # 内容没变就不覆盖：保持页面 mtime，避免每 20 秒触发屏幕重载页面而卡一下
+        if cmp -s "$_tmp" "$PAGE" 2>/dev/null; then
+            rm -f "$_tmp" 2>/dev/null
+        else
+            mv -f "$_tmp" "$PAGE" 2>/dev/null || rm -f "$_tmp" 2>/dev/null
+        fi
     else
         rm -f "$_tmp" 2>/dev/null
     fi
@@ -874,6 +879,51 @@ nf_dtap_toggle() {
     nf_dtap_bake
 }
 
+# ── 透明玻璃效果开关（屏幕「设置 → 外观」页，点击 act:nfglass:toggle）────
+# 状态文件 /data/.nf-glass-off（存在 = 关闭玻璃，纯色外观；升级/重启不丢）。
+# 实际改样式由 tools/glass-mode.sh 完成：往 style.css 末尾幂等增删纯色覆盖块，
+# 并同步 /tmp/nf-noglass；屏幕程序只在启动时读一次 noglass 标志，所以切换后
+# 重启屏幕程序生效（与彩环/字色修改后的做法一致）。
+GLASS_HTML="$D/ui/subpages/appearance.html"
+GLASS_OFF=/data/.nf-glass-off
+GLASS_LINE_ON='  <a href="act:nfglass:toggle" class="card tgw"><span class="sw on"><span class="kn"></span></span><span class="tl">透明玻璃效果</span><span class="k">已开启 · 半透明玻璃</span></a>'
+GLASS_LINE_OFF='  <a href="act:nfglass:toggle" class="card tgw"><span class="sw off"><span class="kn"></span></span><span class="tl">透明玻璃效果</span><span class="k">已关闭 · 纯色省电</span></a>'
+nf_glass_bake() {
+    [ -f "$GLASS_HTML" ] || return 0
+    grep -q '<!--NFGLASS-BEGIN-->' "$GLASS_HTML" 2>/dev/null || return 0
+    if [ -f "$GLASS_OFF" ]; then _gline="$GLASS_LINE_OFF"; _gst=off; else _gline="$GLASS_LINE_ON"; _gst=on; fi
+    _gcur=$(awk '/<!--NFGLASS-BEGIN-->/{f=1;next} /<!--NFGLASS-END-->/{f=0} f && NF{print;exit}' "$GLASS_HTML" 2>/dev/null)
+    [ "$_gcur" = "$_gline" ] && return 0
+    awk -v line="$_gline" '
+        /<!--NFGLASS-BEGIN-->/ { inb=1; print; print line; next }
+        /<!--NFGLASS-END-->/   { inb=0; print; next }
+        { if (!inb) print }
+    ' "$GLASS_HTML" > "$GLASS_HTML.nfgl.$$" 2>/dev/null \
+        && mv -f "$GLASS_HTML.nfgl.$$" "$GLASS_HTML" 2>/dev/null \
+        && say "glass-ui: $_gst"
+    rm -f "$GLASS_HTML.nfgl.$$" 2>/dev/null
+    return 0
+}
+nf_glass_restart() {
+    # 延后 1 秒再停屏幕，保证本函数返回、日志写完；随后按面板同款方式重新拉起
+    ( sleep 1; killall u60pro-devui 2>/dev/null
+      sleep 2
+      nohup sh "$D/start.sh" >/dev/null 2>&1 </dev/null ) >/dev/null 2>&1 </dev/null &
+}
+nf_glass_toggle() {
+    if [ -f "$GLASS_OFF" ]; then _gtgt=on; else _gtgt=off; fi
+    if [ -f "$D/tools/glass-mode.sh" ]; then
+        sh "$D/tools/glass-mode.sh" "$_gtgt" >> "$PLOG" 2>&1 || say "glass: mode script failed"
+    else
+        # 兜底：至少切状态与 noglass 标志（没有 glass-mode.sh 时不做样式覆盖）
+        if [ "$_gtgt" = off ]; then : > "$GLASS_OFF" 2>/dev/null; : > /tmp/nf-noglass 2>/dev/null
+        else rm -f "$GLASS_OFF" 2>/dev/null; rm -f /tmp/nf-noglass 2>/dev/null; fi
+    fi
+    say "glass: $_gtgt"
+    nf_glass_bake
+    nf_glass_restart
+}
+
 quick_check() {
     [ -f "$ST" ] || return 0
     _age=$(( $(date +%s) - $(stat -c %Y "$ST" 2>/dev/null || echo 0) ))
@@ -890,6 +940,8 @@ run() {
     nf_game_bake
     nf_deep_bake
     nf_dtap_bake
+    nf_glass_bake
+    [ -f "$D/tools/glass-mode.sh" ] && sh "$D/tools/glass-mode.sh" apply >/dev/null 2>&1
     bake
     off=0
     [ -f "$LOG" ] && off=$(wc -c < "$LOG" 2>/dev/null)
@@ -916,7 +968,7 @@ run() {
                 #  2) 日志里是 act=act:nfup:go（act= 前缀 + href 原值）
                 # v0.3.8.53：同时匹配 act:nfup:* 与 act:nfreset:*
                 hit=$(tail -c +$((off + 1)) "$LOG" 2>/dev/null \
-                      | grep -o -e 'act:nfup:[a-z]*' -e 'act:nfreset:[a-z]*' -e 'act:owrt:[a-z]*' -e 'act:gameacc:[a-z]*' -e 'act:nfdeep:[a-z0-9:]*' -e 'act:nfdtap:[a-z]*' | tail -n 1)
+                      | grep -o -e 'act:nfup:[a-z]*' -e 'act:nfreset:[a-z]*' -e 'act:owrt:[a-z]*' -e 'act:gameacc:[a-z]*' -e 'act:nfdeep:[a-z0-9:]*' -e 'act:nfdtap:[a-z]*' -e 'act:nfglass:[a-z]*' | tail -n 1)
                 off=$sz
                 case "${hit:-}" in
                     act:nfup:go)         say "tap go";    online_update ;;
@@ -930,12 +982,13 @@ run() {
                     act:nfdeep:eh:d)     say "tap deep-";    nf_deep_step eh -1 ;;
                     act:nfdeep:eh:u)     say "tap deep+";    nf_deep_step eh 1 ;;
                     act:nfdtap:toggle)   say "tap dtap";    nf_dtap_toggle ;;
+                    act:nfglass:toggle)  say "tap glass";   nf_glass_toggle ;;
                     *) : ;;
                 esac
             fi
         fi
         # 每 20 秒刷新一次页面状态（下载/安装可能跑很久，让用户看到进度）
-        if [ $((i % 20)) -eq 0 ]; then bake; nf_owrt_menu; nf_game_bake; nf_deep_bake; nf_dtap_bake; fi
+        if [ $((i % 20)) -eq 0 ]; then bake; nf_owrt_menu; nf_game_bake; nf_deep_bake; nf_dtap_bake; nf_glass_bake; fi
     done
 }
 

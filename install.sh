@@ -341,7 +341,7 @@ fi
 # 版本号优先取包根 VERSION（整包安装不会再因安装器写死而回退旧号），
 # 仅从源码包运行（SELF_INSTALLED=0）时读取；设备自装器运行则用兜底值，
 # 避免把设备上 $D/VERSION 的旧号当成本次安装版本。
-VER=v0.4.6.10
+VER=v0.4.7
 if [ "$SELF_INSTALLED" = "0" ] && [ -f "$SRC/VERSION" ]; then
     _pv=$(head -n1 "$SRC/VERSION" 2>/dev/null | tr -d ' \r\n\t')
     case "$_pv" in v[0-9]*) VER="$_pv" ;; esac
@@ -773,7 +773,7 @@ AWKEOF
     # style.css 的 .subtop/.bk 圆钮布局对不上，热区落在空白处 ⇒ 点了没反应。
     # charts.html 是纯静态模板（4 张卡片 + 4 个 {{TOKEN}} 占位，无运行期渲染），
     # 所以和其它页不同：内容有差异就必须覆盖，不能"已存在就跳过"。
-    for _sf in dataplan.html simslot.html finddevice.html charts.html power.html sigadv.html; do
+    for _sf in dataplan.html simslot.html finddevice.html charts.html power.html sigadv.html appearance.html; do
         _ssrc=""
         [ -f "$SRC/plugin/ui/subpages/$_sf" ] && _ssrc="$SRC/plugin/ui/subpages/$_sf"
         [ -z "$_ssrc" ] && [ -f "$SRC/ui/subpages/$_sf" ] && _ssrc="$SRC/ui/subpages/$_sf"
@@ -1232,6 +1232,11 @@ AWKEOF
     # 收尾再清一次字面数字残渣：插卡（本函数中段的 awk）刚跑完，若那里因
     # 任何 awk 实现差异写下 `</div>0`，这一步是最后一道兜底。两头都清才闭环。
     ui_literal_guard
+    # 透明玻璃开关：整装会覆盖 style.css，这里按 /data/.nf-glass-off 重放纯色覆盖块，
+    # 保证升级/重装后开关状态不丢；增量安装时 apply 幂等，不改内容就不碰 mtime。
+    if [ -f "$D/tools/glass-mode.sh" ]; then
+        sh "$D/tools/glass-mode.sh" apply >/dev/null 2>&1 || true
+    fi
     return 0
 }
 
@@ -1744,9 +1749,9 @@ if [ "$PANEL_ONLY" = "1" ]; then
     # 这里改成「每次都覆盖更新」，确保清理规则随包生效。
     # 【v0.4.1】hsr-mode.sh 同理必须每次覆盖：高铁模式开关依赖它，
     #   若只在「设备上不存在」时铺放，改过的参数永远上不了机。
-    for t in ring-colors.sh font-color.sh memclean.sh hsr-mode.sh; do
+    for t in ring-colors.sh font-color.sh memclean.sh hsr-mode.sh glass-mode.sh; do
         if [ -f "$SRC/plugin/tools/$t" ]; then
-            if [ ! -f "$D/tools/$t" ] || [ "$t" = "memclean.sh" ] || [ "$t" = "hsr-mode.sh" ]; then
+            if [ ! -f "$D/tools/$t" ] || [ "$t" = "memclean.sh" ] || [ "$t" = "hsr-mode.sh" ] || [ "$t" = "glass-mode.sh" ]; then
                 cp -f "$SRC/plugin/tools/$t" "$D/tools/$t" && say "ADD-TOOL $t"
             fi
         fi
