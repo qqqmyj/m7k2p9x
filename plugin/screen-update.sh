@@ -946,18 +946,22 @@ run() {
     off=0
     [ -f "$LOG" ] && off=$(wc -c < "$LOG" 2>/dev/null)
     [ -n "${off:-}" ] || off=0
-    i=0
-    _idle_n=0
+    # 【点击提速】亮屏时日志轮询 0.4 秒（原来 1 秒，点击响应从最多约 1 秒降到约 0.4 秒）；
+    # 息屏且无客户端仍降到 3 秒。空闲复核按 3 秒、周期刷新按 20 秒（息屏 60 秒）
+    # 用时间判断，不随轮询变快而变频繁；BusyBox sleep 不支持小数时自动退回 1 秒。
+    if sleep 0.4 2>/dev/null; then _nf_sl_lo=0.4; else _nf_sl_lo=1; fi
+    _nf_now=$(date +%s 2>/dev/null); case "$_nf_now" in ''|*[!0-9]*) _nf_now=0 ;; esac
+    _nf_last=$_nf_now
+    _nf_idle=$_nf_now
     _idle_on=0
     while :; do
-        # 【低功耗联动】息屏且无客户端：降到 3 秒轮询（每 3 轮复核一次，避免频繁调 iw）
-        if [ "$_idle_n" -le 0 ]; then
+        _nf_now=$(date +%s 2>/dev/null); case "$_nf_now" in ''|*[!0-9]*) _nf_now=0 ;; esac
+        # 【低功耗联动】息屏且无客户端：降到 3 秒轮询（每 3 秒复核一次，避免频繁调 iw）
+        if [ "$_nf_now" -ge "$_nf_idle" ]; then
             if nf_idle; then _idle_on=1; else _idle_on=0; fi
-            _idle_n=3
+            _nf_idle=$((_nf_now + 3))
         fi
-        _idle_n=$((_idle_n - 1))
-        if [ "$_idle_on" = 1 ]; then sleep 3; else sleep 1; fi
-        i=$((i + 1))
+        if [ "$_idle_on" = 1 ]; then sleep 3; else sleep "$_nf_sl_lo"; fi
         nf_ws_tick     # 【休眠断网】到点关 WiFi/移动数据；亮屏立即恢复
         if [ -f "$LOG" ]; then
             sz=$(wc -c < "$LOG" 2>/dev/null); [ -n "${sz:-}" ] || sz=0
@@ -987,8 +991,13 @@ run() {
                 esac
             fi
         fi
-        # 每 20 秒刷新一次页面状态（下载/安装可能跑很久，让用户看到进度）
-        if [ $((i % 20)) -eq 0 ]; then bake; nf_owrt_menu; nf_game_bake; nf_deep_bake; nf_dtap_bake; nf_glass_bake; fi
+        # 每 20 秒刷新一次页面状态（下载/安装可能跑很久，让用户看到进度）；
+        # 息屏时保持原来的 60 秒一次，避免多耗电。
+        _nf_gap=$(( _nf_now - _nf_last ))
+        if { [ "$_idle_on" = 1 ] && [ "$_nf_gap" -ge 60 ]; } || { [ "$_idle_on" != 1 ] && [ "$_nf_gap" -ge 20 ]; }; then
+            bake; nf_owrt_menu; nf_game_bake; nf_deep_bake; nf_dtap_bake; nf_glass_bake
+            _nf_last=$_nf_now
+        fi
     done
 }
 
