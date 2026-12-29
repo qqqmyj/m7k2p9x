@@ -11,6 +11,7 @@
 # 设备端文件：
 #   /data/plugins/u60-game-accel/conf          参数（gw / game / mark / table / pref）
 #   /data/plugins/u60-game-accel/rules/*.txt   规则：每行一条 IPv4 或 CIDR，# 为注释
+#                                              game 可取单组名、多组（逗号/空格分隔）或 all（全部）
 #   /data/plugins/u60-game-accel/enabled       存在=开启（开机 / 周期按它自动恢复）
 #
 # 命令：
@@ -114,6 +115,43 @@ rules_parse() {
       }' "$1" 2>/dev/null | head -n 20000
 }
 
+# 把 conf 的 game 解析成规则组名列表（每行一个，已去重）：
+#   wangzhe        单组 → rules/wangzhe.txt
+#   wangzhe,peace  多组叠加（逗号 / 分号 / 空格分隔，去重）
+#   all            全部 → rules/*.txt
+# 组名只允许 [A-Za-z0-9_-]；非法返回 1（V_WHY=badgame）
+resolve_games() {
+    _rg_raw=$1
+    [ -n "$_rg_raw" ] || _rg_raw=wangzhe
+    case "$_rg_raw" in
+        [aA][lL][lL])
+            [ -d "$RULES" ] || return 1
+            for _rg_f in "$RULES"/*.txt; do
+                [ -f "$_rg_f" ] || continue
+                _rg_b=${_rg_f##*/}
+                _rg_b=${_rg_b%.txt}
+                case "$_rg_b" in ''|*[!A-Za-z0-9_-]*) continue ;; esac
+                echo "$_rg_b"
+            done
+            return 0
+            ;;
+    esac
+    _rg_list=$(printf '%s' "$_rg_raw" | tr ',;' '  ')
+    set -f
+    for _rg_b in $_rg_list; do
+        case "$_rg_b" in ''|*[!A-Za-z0-9_-]*) set +f; return 1 ;; esac
+        echo "$_rg_b"
+    done
+    set +f
+}
+
+# 多组合并解析：逐文件 rules_parse → 合并去重 → 最多 20000 条
+rules_files_parse() {
+    for _rf_n in $1; do
+        rules_parse "$RULES/$_rf_n.txt"
+    done | awk '!seen[$0]++' | head -n 20000
+}
+
 load_raw() {
     GW=$(cfg gw)
     GAME=$(cfg game); [ -n "$GAME" ] || GAME=wangzhe
@@ -136,10 +174,12 @@ validate_config() {
 
     have_tools || { V_WHY=notools; return 1; }
 
-    case "$V_GAME" in
-        wangzhe|peace) ;;
-        *) V_WHY=badgame; return 1 ;;
-    esac
+    V_GNAMES=$(resolve_games "$V_GAME") || { V_WHY=badgame; return 1; }
+    [ -n "$V_GNAMES" ] || { V_WHY=norules; return 1; }
+    for _vg_n in $V_GNAMES; do
+        [ -f "$RULES/$_vg_n.txt" ] || { V_WHY=norules; return 1; }
+    done
+    V_GAME=$(printf '%s\n' "$V_GNAMES" | awk 'BEGIN{ORS=""} {print (NR>1?",":"") $0}')
     _nm=$(norm_mark "$V_MARK" 2>/dev/null) || { V_WHY=badmark; return 1; }
     V_MARK="$_nm"
     case "$V_TABLE" in ''|*[!0-9]*) V_WHY=badspec; return 1 ;; esac
@@ -150,9 +190,7 @@ validate_config() {
     [ -n "$V_GW" ] || { V_WHY=nogw; return 1; }
     is_ipv4 "$V_GW" || { V_WHY=badgw; return 1; }
 
-    V_RFILE="$RULES/$V_GAME.txt"
-    [ -f "$V_RFILE" ] || { V_WHY=norules; return 1; }
-    V_COUNT=$(rules_parse "$V_RFILE" | wc -l | tr -d ' ')
+    V_COUNT=$(rules_files_parse "$V_GNAMES" | wc -l | tr -d ' ')
     case "$V_COUNT" in ''|*[!0-9]*) V_COUNT=0 ;; esac
     [ "$V_COUNT" -gt 0 ] || { V_WHY=norules; return 1; }
     return 0
@@ -229,7 +267,7 @@ do_enable() {
     GW=$V_GW; MARK=$V_MARK; TABLE=$V_TABLE; PREF=$V_PREF; GAME=$V_GAME
 
     _tmp=/tmp/.u60-gameacc.$$
-    rules_parse "$V_RFILE" > "$_tmp" 2>/dev/null || { rm -f "$_tmp"; say "enable fail: parse"; echo "ERR parse"; return 1; }
+    rules_files_parse "$V_GNAMES" > "$_tmp" 2>/dev/null || { rm -f "$_tmp"; say "enable fail: parse"; echo "ERR parse"; return 1; }
     _n=$(wc -l < "$_tmp" 2>/dev/null | tr -d ' ')
     case "$_n" in ''|*[!0-9]*) _n=0 ;; esac
     if [ "$_n" -le 0 ]; then

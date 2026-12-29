@@ -9,9 +9,12 @@ U60Pro新面孔 v0.4.7.4（游戏加速改用内置 ipset + 策略路由）
   · 关闭：完整清理 ipset、mangle 两条 MARK 规则、ip rule 与路由表 356；
   · 不再修改 zwrt_smart_mng 的 qos 档位，与「工作模式」子页不再联动。
 - 【配置】设备端目录 /data/plugins/u60-game-accel/（可直接编辑）：
-  · conf：gw=（加速出口网关，必填，如旁路由 192.168.1.10）、game=wangzhe|peace
-    （选择 rules/<game>.txt）、mark=0x166、table=356、pref=1888（避开 OpenClash
-    的 0x162 / 354）；
+  · conf：gw=（加速出口网关，必填，如旁路由 192.168.1.10）、mark=0x166、
+    table=356、pref=1888（避开 OpenClash 的 0x162 / 354）；
+  · game= 支持三种写法：单组（wangzhe / peace）、多组叠加（逗号/分号/空格分隔，
+    如 wangzhe,peace，合并去重进同一个 uu_game）、all（rules/ 下全部 .txt）；
+    还能自建规则：新建 rules/任意组名.txt（组名仅限字母数字下划线连字符），
+    再把 game=该组名 写进 conf 即可，不再局限王者荣耀 / 和平精英两组；
   · rules/wangzhe.txt：预置 77 条王者荣耀 /24 服务器网段（公开规则聚合）；
     rules/peace.txt：预置 3 段腾讯游戏网段（覆盖较粗，建议按实际对局 IP 增删）；
     每行一条 IPv4 或 CIDR，# 开头为注释；
