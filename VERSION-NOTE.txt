@@ -1,3 +1,32 @@
+U60Pro新面孔 v0.4.7.4（游戏加速改用内置 ipset + 策略路由）
+
+小改动版本，基于 v0.4.7.3（其余功能与设置均不变）：
+- 【替换】屏幕「WiFi 设置」页的「游戏加速」开关不再切换官方 Game_mode QoS，
+  改为内置 UFI「游戏加速器」插件那套机制（原开关的一键启停位置不变）：
+  · 开启：ipset uu_game 载入规则网段 → iptables mangle 的 OUTPUT / PREROUTING
+    给命中流量打 MARK 0x166 → ip rule fwmark 0x166 lookup 356 →
+    ip route default via <加速出口网关> table 356；
+  · 关闭：完整清理 ipset、mangle 两条 MARK 规则、ip rule 与路由表 356；
+  · 不再修改 zwrt_smart_mng 的 qos 档位，与「工作模式」子页不再联动。
+- 【配置】设备端目录 /data/plugins/u60-game-accel/（可直接编辑）：
+  · conf：gw=（加速出口网关，必填，如旁路由 192.168.1.10）、game=wangzhe|peace
+    （选择 rules/<game>.txt）、mark=0x166、table=356、pref=1888（避开 OpenClash
+    的 0x162 / 354）；
+  · rules/wangzhe.txt：预置 77 条王者荣耀 /24 服务器网段（公开规则聚合）；
+    rules/peace.txt：预置 3 段腾讯游戏网段（覆盖较粗，建议按实际对局 IP 增删）；
+    每行一条 IPv4 或 CIDR，# 开头为注释；
+  · install.sh 只在文件不存在时铺放 conf 与规则，升级不覆盖你改过的内容。
+- 【界面】开关行三种状态：已开启 · N 条规则 / 未开启 · 点按启用 /
+  未配置 · 填出口网关；周期刷新（20 秒）顺带 ensure：有开启标记但内核表项丢失
+  （重连、刷新路由后）自动重新下发。
+- 【开机 / 卸载】plugin/start.sh 开机时若存在 /data/plugins/u60-game-accel/enabled
+  自动 restore 重新下发；后台面板的卸载脚本先 disable 清理表项再删除数据目录。
+- 【打包】新增 plugin/tools/game-accel.sh、plugin/gameacc/conf、
+  plugin/gameacc/rules/wangzhe.txt、plugin/gameacc/rules/peace.txt 共 4 个文件；
+  SHA256SUMS 由 152 项变为 156 项；nf-install.js 与 nfinst-plugin.txt 同步更新，
+  @plugin-ver 为 v0.4.7.4，更新说明默认最新 3 条（v0.4.7.4、v0.4.7.3、v0.4.7.2），
+  v0.4.7.1 及更早共 13 条收进「更早版本」折叠区。
+
 U60Pro新面孔 v0.4.7.3（中继断网不回落开关 + 充电/中继不休眠断网）
 
 小改动版本，基于 v0.4.7.2（其余功能与设置均不变）：

@@ -341,7 +341,7 @@ fi
 # 版本号优先取包根 VERSION（整包安装不会再因安装器写死而回退旧号），
 # 仅从源码包运行（SELF_INSTALLED=0）时读取；设备自装器运行则用兜底值，
 # 避免把设备上 $D/VERSION 的旧号当成本次安装版本。
-VER=v0.4.7.3
+VER=v0.4.7.4
 if [ "$SELF_INSTALLED" = "0" ] && [ -f "$SRC/VERSION" ]; then
     _pv=$(head -n1 "$SRC/VERSION" 2>/dev/null | tr -d ' \r\n\t')
     case "$_pv" in v[0-9]*) VER="$_pv" ;; esac
@@ -1751,9 +1751,11 @@ if [ "$PANEL_ONLY" = "1" ]; then
     # 这里改成「每次都覆盖更新」，确保清理规则随包生效。
     # 【v0.4.1】hsr-mode.sh 同理必须每次覆盖：高铁模式开关依赖它，
     #   若只在「设备上不存在」时铺放，改过的参数永远上不了机。
-    for t in ring-colors.sh font-color.sh memclean.sh hsr-mode.sh glass-mode.sh; do
+    # 【v0.4.7.4】game-accel.sh 同样每次覆盖：屏幕「游戏加速」开关不再切 Game_mode，
+    #   改为调用这个脚本下发 ipset/iptables/策略路由（配置与规则在 /data/plugins/u60-game-accel）。
+    for t in ring-colors.sh font-color.sh memclean.sh hsr-mode.sh glass-mode.sh game-accel.sh; do
         if [ -f "$SRC/plugin/tools/$t" ]; then
-            if [ ! -f "$D/tools/$t" ] || [ "$t" = "memclean.sh" ] || [ "$t" = "hsr-mode.sh" ] || [ "$t" = "glass-mode.sh" ]; then
+            if [ ! -f "$D/tools/$t" ] || [ "$t" = "memclean.sh" ] || [ "$t" = "hsr-mode.sh" ] || [ "$t" = "glass-mode.sh" ] || [ "$t" = "game-accel.sh" ]; then
                 cp -f "$SRC/plugin/tools/$t" "$D/tools/$t" && say "ADD-TOOL $t"
             fi
         fi
@@ -2179,6 +2181,22 @@ if [ -f /etc/rc.local ] && sh -n /etc/rc.local 2>/dev/null; then
     say "RCLOCAL-OK /etc/rc.local 语法通过（自启段已重建，详见 $_AUTOLOG）"
 else
     say "RCLOCAL-WARN /etc/rc.local 语法仍异常，详见 $_AUTOLOG（请反馈该文件）"
+fi
+
+# ── 7b. 游戏加速数据目录（配置/预置规则；已存在一律不覆盖）──
+# 设备端文件：/data/plugins/u60-game-accel/conf 与 rules/*.txt（用户可自己改），
+# 脚本本体 tools/game-accel.sh 由上面 ADD-TOOL / 整装拷贝铺放。
+GA_SRC="$SRC/plugin/gameacc"
+[ -d "$GA_SRC" ] || GA_SRC="$SRC/gameacc"
+GA=/data/plugins/u60-game-accel
+if [ -d "$GA_SRC" ]; then
+    mkdir -p "$GA/rules" 2>/dev/null
+    for _gf in conf rules/wangzhe.txt rules/peace.txt; do
+        [ -f "$GA_SRC/$_gf" ] || continue
+        [ -f "$GA/$_gf" ] && continue
+        mkdir -p "$GA/$(dirname "$_gf")" 2>/dev/null
+        cp -f "$GA_SRC/$_gf" "$GA/$_gf" 2>/dev/null && say "GAMEACC 已铺放 $_gf"
+    done
 fi
 
 # ── 8. Wi-Fi 中继引擎 ──

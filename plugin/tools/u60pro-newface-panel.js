@@ -993,6 +993,12 @@ else
     say "中继引擎与开机服务已删除"
 fi
 
+# 5b. 游戏加速（ipset / 策略路由）
+step "正在清理游戏加速"
+[ -f "$D/tools/game-accel.sh" ] && sh "$D/tools/game-accel.sh" disable >> $W/log 2>&1
+rm -rf /data/plugins/u60-game-accel 2>/dev/null
+say "游戏加速表项与配置已删除"
+
 # 6. 后台面板注入：把插件块从 custom_head 剔除（两套后台都处理）
 step "正在移除后台面板注入"
 strip_block() {

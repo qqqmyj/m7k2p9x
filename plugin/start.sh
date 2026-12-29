@@ -325,6 +325,12 @@ sync_glass_flag() {
     fi
 }
 sync_glass_flag
+# 游戏加速（ipset + 策略路由）表项重启即丢：有 /data/plugins/u60-game-accel/enabled
+# 标记就重新下发；后台执行不占开机时间。
+(
+    _GA="$DEVUI_DIR/tools/game-accel.sh"
+    [ -f "$_GA" ] && [ -f /data/plugins/u60-game-accel/enabled ] && sh "$_GA" restore >/dev/null 2>&1
+) </dev/null &
 # 用户在 2333 插件里选了「还原系统桌面」：屏幕留给原厂界面，只起后端数据服务
 if [ -f "$DEVUI_DIR/vendor-ui" ]; then
     start_datad_legacy

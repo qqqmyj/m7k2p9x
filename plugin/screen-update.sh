@@ -754,22 +754,31 @@ nf_owrt_menu() {
     return 0
 }
 
-# ── 游戏加速一键开关（v0.4.6.4，本地 Game_mode QoS，不碰 UU 云端隧道）────
-# 官方屏幕程序本就自带 6 档「工作模式」，其中 Game_mode = 游戏流量优先、延迟更低，
-# 但要进子页点选。这里在 WiFi 设置页「高铁模式」下方加一条「游戏加速」开关，
-# 一键切 Game_mode / 切回 Nomal_mode，状态取自 uci zwrt_smart_mng.smart_qos.mode，
-# 与「工作模式」子页双向同步（子页改了档位，20 秒内开关状态也跟着变）。
+# ── 游戏加速一键开关（v0.4.7.4 起：内置 ipset + 策略路由，替换原 Game_mode 切换）────
+# 加速机制来自 UFI「游戏加速器」插件，设备端脚本 tools/game-accel.sh：
+#   ipset uu_game + mangle MARK + ip rule/table → 加速出口网关（见 /data/plugins/u60-game-accel/）
+# 屏幕「WiFi 设置」页「高铁模式」下方一条开关，点击 act:gameacc:toggle 启停；
+# 开关状态取脚本 state：on <条数> / off / unconfigured。
 GAME_HTML="$D/ui/subpages/wifiset.html"
-GAME_LINE_ON='  <div class="card wfentry wfrow"><span class="wfent-tx"><span class="et">游戏加速</span><span class="k">已开启 · 低延迟优先</span></span><a href="act:gameacc:toggle" class="sw on"><span class="kn"></span></a></div>'
-GAME_LINE_OFF='  <div class="card wfentry wfrow"><span class="wfent-tx"><span class="et">游戏加速</span><span class="k">未开启 · 标准模式</span></span><a href="act:gameacc:toggle" class="sw off"><span class="kn"></span></a></div>'
-nf_game_mode() {   # 当前 qos 档位
-    uci -q get zwrt_smart_mng.smart_qos.mode 2>/dev/null
-}
+GAME_SH="$D/tools/game-accel.sh"
+GAME_FLAG=/data/plugins/u60-game-accel/enabled
+GAME_LINE_ON='  <div class="card wfentry wfrow"><span class="wfent-tx"><span class="et">游戏加速</span><span class="k">已开启 · {N} 条规则</span></span><a href="act:gameacc:toggle" class="sw on"><span class="kn"></span></a></div>'
+GAME_LINE_OFF='  <div class="card wfentry wfrow"><span class="wfent-tx"><span class="et">游戏加速</span><span class="k">未开启 · 点按启用</span></span><a href="act:gameacc:toggle" class="sw off"><span class="kn"></span></a></div>'
+GAME_LINE_NOCFG='  <div class="card wfentry wfrow"><span class="wfent-tx"><span class="et">游戏加速</span><span class="k">未配置 · 填出口网关</span></span><a href="act:gameacc:toggle" class="sw off"><span class="kn"></span></a></div>'
 nf_game_bake() {
     [ -f "$GAME_HTML" ] || return 0
     grep -q '<!--NFGAME-BEGIN-->' "$GAME_HTML" 2>/dev/null || return 0
-    _gm=$(nf_game_mode)
-    if [ "$_gm" = "Game_mode" ]; then _gline="$GAME_LINE_ON"; else _gline="$GAME_LINE_OFF"; fi
+    # 周期自愈：有开启标记但内核表项缺失（重连/刷新路由后）→ 重新下发
+    if [ -f "$GAME_SH" ] && [ -f "$GAME_FLAG" ]; then
+        sh "$GAME_SH" ensure >> "$PLOG" 2>&1
+    fi
+    _gs=$(sh "$GAME_SH" state 2>/dev/null | tail -n 1)
+    case "$_gs" in
+        on*)            _gn=${_gs#on }; _gn=${_gn:-0}
+                        _gline=$(printf '%s' "$GAME_LINE_ON" | sed "s/{N}/$_gn/") ;;
+        unconfigured*)  _gline="$GAME_LINE_NOCFG" ;;
+        *)              _gline="$GAME_LINE_OFF" ;;
+    esac
     _cur=$(awk '/<!--NFGAME-BEGIN-->/{f=1;next} /<!--NFGAME-END-->/{f=0} f && NF{print;exit}' "$GAME_HTML" 2>/dev/null)
     [ "$_cur" = "$_gline" ] && return 0
     awk -v line="$_gline" '
@@ -778,16 +787,18 @@ nf_game_bake() {
         { if (!inb) print }
     ' "$GAME_HTML" > "$GAME_HTML.nfg.$$" 2>/dev/null \
         && mv -f "$GAME_HTML.nfg.$$" "$GAME_HTML" 2>/dev/null \
-        && say "gameacc-ui: $_gm"
+        && say "gameacc-ui: $_gs"
     return 0
 }
 gameacc_toggle() {
-    _gm=$(nf_game_mode)
-    if [ "$_gm" = "Game_mode" ]; then _t=Nomal_mode; else _t=Game_mode; fi
-    say "gameacc: $_gm -> $_t"
-    ubus -t 5 call zwrt_smart_mng.api zte_smart_mng_set_qos_mode "{\"qos_mode\":\"$_t\"}" >> "$PLOG" 2>&1
-    sleep 1
-    nf_game_bake
+    say "gameacc: toggle"
+    if [ -f "$GAME_SH" ]; then
+        sh "$GAME_SH" toggle >> "$PLOG" 2>&1
+        sleep 1
+        nf_game_bake
+    else
+        say "gameacc: game-accel.sh missing"
+    fi
 }
 
 # ── 夜间深度省电开关（默认开启；屏幕「省电」页，点击 act:nfdeep:toggle）────
