@@ -145,7 +145,7 @@
       <div class="ni-note-t">更新说明</div>
       <div class="ni-note-c">
         <div class="ni-log">
-          <div class="ni-log-i top"><span class="v">v0.4.7.5</span><span class="d">修复直供电/充电上限 80%、90% 仍充满</span></div>
+          <div class="ni-log-i top"><span class="v">v0.4.7.5</span><span class="d">修复充电上限仍充满；设置页恢复售后群</span></div>
           <div class="ni-log-i"><span class="v">v0.4.7.4</span><span class="d">游戏加速内置规则路由；屏幕可改网关与规则组</span></div>
           <div class="ni-log-i"><span class="v">v0.4.7.3</span><span class="d">中继断网不回落开关；充电/中继不休眠断网</span></div>
           <div class="ni-more" id="ni_more">
