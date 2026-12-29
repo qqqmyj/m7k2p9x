@@ -106,18 +106,20 @@ chg_resume() {   # 恢复充电：插着电才发 1→4
 }
 charge_apply() { ( flock 7; charge_apply_locked ) 7>/tmp/u60-charge.lock; return 0; }   # 看门狗和屏幕可能同时调
 charge_apply_locked() {
-    cap=0; cur=0; ds=; gap=
+    cap=0; cur=0; ds=; gap=; cap_seen=0
     while IFS='=' read -r k v; do
         case $v in ''|*[!0-9]*) continue ;; esac
-        case $k in chg_cap) cap=$v ;; chg_cur) cur=$v ;; ds) ds=$v ;; ds_gap) gap=$v ;; esac
+        case $k in chg_cap) cap=$v; cap_seen=1 ;; chg_cur) cur=$v ;; ds) ds=$v ;; ds_gap) gap=$v ;; esac
     done < $D/devui.conf 2>/dev/null
     # ds_gap：直供电「充满后回落多少个百分点才恢复充电」的自定义回差（0~20，默认 1）。
     # 用户要求可自定义：充到上限后电池停住，掉到 (充满线 - gap) 才重新充电。
     [ -z "$gap" ] && gap=1
     [ "$gap" -gt 20 ] && gap=20
+    # chg_cap 从未写过（老配置）：按不限流 100 处理；显式写 0 = 界面「不充」档，
+    # 必须保留 0（此前 0 被当成 100，选「不充」反而会一路充满）。
+    [ "$cap_seen" = 0 ] && cap=100
     [ "$cap" -gt 100 ] && cap=100
-    [ "$cap" -eq 0 ] && cap=100
-    [ "$cap" -gt 0 ] && [ "$cap" -lt 60 ] && cap=60   # 上限 60~100，100 = 不限制
+    [ "$cap" -gt 0 ] && [ "$cap" -lt 50 ] && cap=50   # 上限 50~100（50/55 为存放档），100 = 不限制
     [ -n "$ds" ] || { { [ "$cap" -gt 0 ] && [ "$cap" -lt 100 ]; } && ds=1 || ds=0; }   # 老设置：设了上限(<100)的当作开
     # 【2026-12-05 直供电不起作用 修复】同步「屏幕直供开关的显示状态」。
     # 屏幕程序（u60pro-devui 二进制）的直供开关显示/点击判定（0x427a40→0x41ff18）
@@ -129,17 +131,41 @@ charge_apply_locked() {
     # 这里每轮把 auto_bypass 强制对齐到真实的 ds，让 显示/点击/实际控制 三者同源。
     BMF=/data/plugins/battery_monitor/battery_monitor.conf
     want=false; [ "$ds" = 1 ] && want=true
+    # 【2026-12-29 直供电 80/90% 仍充满 修复】屏幕程序每次点直供电开关都会把
+    # battery_monitor.conf 整行重写成 charge_limit=true/charge_val=100；
+    # 如果 UFI 电池监控插件在跑，guard 会在下面 other_ctl 分支把控制权交给它，
+    # 结果它按 100% 充到满，屏幕 chg_cap=80/90 形同虚设。这里把屏幕的设置
+    # （auto_bypass=ds、开了直供或设了上限时 charge_limit/charge_val=cap）
+    # 每轮回写进 battery_monitor.conf，两套控制同源；上限=100 且没开直供时不碰
+    # 电池插件自己的 charge_val，避免覆盖用户在 UFI 插件里单独设的上限。
+    lim_sync=0
+    if [ "$ds" = 1 ] || [ "$cap" -eq 0 ] || { [ "$cap" -gt 0 ] && [ "$cap" -lt 100 ]; }; then lim_sync=1; fi
     if [ ! -f "$BMF" ]; then
         # 文件被删/从未生成：补一个，否则二进制读不到 auto_bypass 会恒当“关”，
         # 屏幕开关同样会失灵。bypass_power 固定 false（真正的开关看 auto_bypass）。
         mkdir -p /data/plugins/battery_monitor 2>/dev/null
-        printf '{"charge_limit":true,"charge_val":100,"charge_recover":1,"bypass_power":false,"auto_bypass":%s,"charge_cur":null}\n' "$want" > "$BMF" 2>/dev/null
+        bmf_val=100; [ "$lim_sync" = 1 ] && bmf_val=$cap
+        printf '{"charge_limit":true,"charge_val":%s,"charge_recover":1,"bypass_power":false,"auto_bypass":%s,"charge_cur":null}\n' "$bmf_val" "$want" > "$BMF" 2>/dev/null
         chmod 644 "$BMF" 2>/dev/null
     else
+        bmf_chg=0
         cur_ab=$(sed -n 's/.*"auto_bypass":\([a-z]*\).*/\1/p' "$BMF" 2>/dev/null)
-        if [ "$cur_ab" != "$want" ]; then
-            sed -i "s/\"auto_bypass\":[a-z]*/\"auto_bypass\":$want/" "$BMF" 2>/dev/null
-            glog "直供电开关显示同步：auto_bypass -> ${want}（对齐 ds=${ds}）"
+        [ "$cur_ab" != "$want" ] && bmf_chg=1
+        if [ "$lim_sync" = 1 ]; then
+            cur_ls=$(sed -n 's/.*"charge_limit":\([a-z]*\).*/\1/p' "$BMF" 2>/dev/null)
+            cur_lv=$(sed -n 's/.*"charge_val":\([0-9]*\).*/\1/p' "$BMF" 2>/dev/null)
+            { [ "$cur_ls" != true ] || [ "$cur_lv" != "$cap" ]; } && bmf_chg=1
+        fi
+        if [ "$bmf_chg" = 1 ]; then
+            if [ "$lim_sync" = 1 ]; then
+                sed -i -e "s/\"auto_bypass\":[a-z]*/\"auto_bypass\":$want/" \
+                       -e "s/\"charge_limit\":[a-z]*/\"charge_limit\":true/" \
+                       -e "s/\"charge_val\":[0-9]*/\"charge_val\":$cap/" "$BMF" 2>/dev/null
+                glog "直供电设置同步到电池插件：auto_bypass=${want} charge_val=${cap}%（对齐屏幕 ds=${ds} cap=${cap}）"
+            else
+                sed -i "s/\"auto_bypass\":[a-z]*/\"auto_bypass\":$want/" "$BMF" 2>/dev/null
+                glog "直供电开关显示同步：auto_bypass -> ${want}（对齐 ds=${ds}）"
+            fi
         fi
     fi
     # ds=0（屏幕里直供电是关的）：原厂 DPS 也必须关。固件自己的 DPS 会让电池放到
@@ -189,7 +215,10 @@ charge_apply_locked() {
     #     而不是「直供电中」（用户看电池图标一直不变直供就是这个）；
     #   · 回差用的是固定 5%，不是直供电的 ds_gap。
     # 现在 ds=1 时统一走下面的直供分支（充到 cap 即切直供、用 ds_gap 回差）。
-    if [ $pl = 1 ] && [ "$ds" != 1 ] && [ "$cap" -gt 0 ] && [ "$cap" -lt 100 ]; then
+    if [ $pl = 1 ] && [ "$ds" != 1 ] && [ "$cap" -eq 0 ]; then
+        # 上限「不充」：插着电也不让电池进电，停在当前电量（拔线才清除）
+        [ -f $HOLDMARK ] || { echo 0 > $HOLDMARK; glog "充电上限=不充：电池停住，用充电器的电"; }
+    elif [ $pl = 1 ] && [ "$ds" != 1 ] && [ "$cap" -gt 0 ] && [ "$cap" -lt 100 ]; then
         resume=$((cap - 5)); [ "$resume" -lt 1 ] && resume=1
         if [ "$lvl" -ge "$cap" ]; then
             [ -f $HOLDMARK ] || { echo $cap > $HOLDMARK; glog "电量 ${lvl}% ≥ 上限 ${cap}%：停充"; }
@@ -204,7 +233,9 @@ charge_apply_locked() {
         rm -f $HOLDMARK $KICK                           # 拔了线：下次插电重新按设置来
     elif [ "$ds" != 1 ]; then
         # 上限在普通充电时也生效：到 cap 停充（restrict_chg=1），低于 cap 恢复；100=不限制
-        if [ "$cap" -gt 0 ] && [ "$cap" -lt 100 ] && [ "$pl" = 1 ] && [ "$lvl" -ge "$cap" ] && [ ! -f $HOLDMARK ]; then
+        if [ "$cap" -eq 0 ] && [ "$pl" = 1 ] && [ ! -f $HOLDMARK ]; then
+            echo 0 > $HOLDMARK; glog "充电上限=不充：电池停住（普通充电模式）"
+        elif [ "$cap" -gt 0 ] && [ "$cap" -lt 100 ] && [ "$pl" = 1 ] && [ "$lvl" -ge "$cap" ] && [ ! -f $HOLDMARK ]; then
             echo $cap > $HOLDMARK; glog "电量 ${lvl}% 到达充电上限 ${cap}%：停充（普通充电模式）"
         fi
         if [ -f $HOLDMARK ]; then
@@ -242,6 +273,8 @@ charge_apply_locked() {
             echo 0 > $HOLDMARK
             if [ "$DS_FULL" -ge 100 ]; then
                 glog "直供电：电量 ${lvl}% 已充满，电池停住，改用充电器的电"
+            elif [ "$DS_FULL" -eq 0 ]; then
+                glog "直供电：充电上限=不充，电量 ${lvl}% 电池停住，改用充电器的电"
             else
                 glog "直供电：电量 ${lvl}% 已到充电上限 ${cap}%，电池停住，改用充电器的电（回差 ${gap}%）"
             fi
@@ -266,7 +299,7 @@ charge_apply_locked() {
             if [ "$rc" = 1 ] && [ "$rv" = 0 ]; then
                 [ "$ds" = 1 ] && glog "直供电：电池还在进电 $((bc / 1000))mA，重发停充" || glog "已到充电上限：电池还在进电 $((bc / 1000))mA，重发停充"
             else
-                [ "$ds" = 1 ] && glog "直供电：电池不充不放，用充电器的电" || glog "已到充电上限（${cap}%）：电池停住"
+                [ "$ds" = 1 ] && glog "直供电：电池不充不放，用充电器的电" || { [ "$cap" = 0 ] && glog "充电上限=不充：电池停住" || glog "已到充电上限（${cap}%）：电池停住"; }
             fi
         fi
         touch $OURS; rm -f $KICK
