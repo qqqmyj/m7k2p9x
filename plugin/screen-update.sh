@@ -758,13 +758,19 @@ nf_owrt_menu() {
 # 加速机制来自 UFI「游戏加速器」插件，设备端脚本 tools/game-accel.sh：
 #   ipset uu_game + mangle MARK + ip rule/table → 加速出口网关（见 /data/plugins/u60-game-accel/）
 # 屏幕「WiFi 设置」页「高铁模式」下方一条开关，点击 act:gameacc:toggle 启停；
+# 点左侧文字进子页 subpages/gameacc.html 调参数（act:ga:*）：
+#   出口网关（自绘数字键盘输入 IPv4，写 conf 的 gw=）与规则组（点选多组，写 conf 的 game=）
 # 开关状态取脚本 state：on <条数> / off / unconfigured。
 GAME_HTML="$D/ui/subpages/wifiset.html"
 GAME_SH="$D/tools/game-accel.sh"
 GAME_FLAG=/data/plugins/u60-game-accel/enabled
-GAME_LINE_ON='  <div class="card wfentry wfrow"><span class="wfent-tx"><span class="et">游戏加速</span><span class="k">已开启 · {N} 条规则</span></span><a href="act:gameacc:toggle" class="sw on"><span class="kn"></span></a></div>'
-GAME_LINE_OFF='  <div class="card wfentry wfrow"><span class="wfent-tx"><span class="et">游戏加速</span><span class="k">未开启 · 点按启用</span></span><a href="act:gameacc:toggle" class="sw off"><span class="kn"></span></a></div>'
-GAME_LINE_NOCFG='  <div class="card wfentry wfrow"><span class="wfent-tx"><span class="et">游戏加速</span><span class="k">未配置 · 填出口网关</span></span><a href="act:gameacc:toggle" class="sw off"><span class="kn"></span></a></div>'
+GAME_DIR=/data/plugins/u60-game-accel
+GAME_LINE_ON='  <div class="card wfentry wfrow"><a href="act:sub:gameacc.html" class="wfent-tx" style="text-decoration:none;color:inherit;"><span class="et">游戏加速</span><span class="k">已开启 · {N} 条规则</span></a><a href="act:gameacc:toggle" class="sw on"><span class="kn"></span></a></div>'
+GAME_LINE_OFF='  <div class="card wfentry wfrow"><a href="act:sub:gameacc.html" class="wfent-tx" style="text-decoration:none;color:inherit;"><span class="et">游戏加速</span><span class="k">未开启 · 点按启用</span></a><a href="act:gameacc:toggle" class="sw off"><span class="kn"></span></a></div>'
+GAME_LINE_NOCFG='  <div class="card wfentry wfrow"><a href="act:sub:gameacc.html" class="wfent-tx" style="text-decoration:none;color:inherit;"><span class="et">游戏加速</span><span class="k">未配置 · 填出口网关</span></a><a href="act:gameacc:toggle" class="sw off"><span class="kn"></span></a></div>'
+GA_PAGE="$D/ui/subpages/gameacc.html"
+GA_EDIT=/tmp/nf-ga-edit
+GA_MSG=/tmp/nf-ga-msg
 nf_game_bake() {
     [ -f "$GAME_HTML" ] || return 0
     grep -q '<!--NFGAME-BEGIN-->' "$GAME_HTML" 2>/dev/null || return 0
@@ -792,13 +798,278 @@ nf_game_bake() {
 }
 gameacc_toggle() {
     say "gameacc: toggle"
+    rm -f "$GA_MSG" 2>/dev/null
     if [ -f "$GAME_SH" ]; then
         sh "$GAME_SH" toggle >> "$PLOG" 2>&1
         sleep 1
         nf_game_bake
+        nf_ga_bake
     else
         say "gameacc: game-accel.sh missing"
     fi
+}
+
+# ── 游戏加速参数子页（subpages/gameacc.html；点 WiFi 设置页「游戏加速」文字进入）──
+# 页面块 <!--NFGA-BEGIN-->…<!--NFGA-END--> 由 nf_ga_bake 整块重写（内容不变不写，
+# 保持 mtime，避免屏幕无谓重载）。编辑网关时页面换成输入框 + 自绘数字键盘；
+# 点按事件 act:ga:* 写进 /tmp/u60pro-devui.log，由主循环捕获：
+#   act:ga:gw        进入网关编辑（缓冲 /tmp/nf-ga-edit，初值=当前 gw）
+#   act:ga:dk:<k>    键盘：0-9 / dot / del / clr
+#   act:ga:save      校验 IPv4 → game-accel.sh confset gw <ip>（启用中自动重载）
+#   act:ga:cancel    放弃编辑
+#   act:ga:grp:<组>  规则组多选切换 → game-accel.sh confset game <逗号列表>
+ga_stat()  { sh "$GAME_SH" status 2>/dev/null | sed -n "s/^$1=//p" | head -n 1; }
+ga_state() { sh "$GAME_SH" state 2>/dev/null | tail -n 1; }
+ga_gname() {
+    case "$1" in
+        wangzhe) echo '王者荣耀' ;;
+        peace)   echo '和平精英' ;;
+        *)       echo "$1" ;;
+    esac
+}
+ga_sel_list() {   # 当前选中的规则组（每行一个）
+    _gv=$(ga_stat game)
+    case "$_gv" in
+        ''|[aA][lL][lL])
+            for _gf in "$GAME_DIR"/rules/*.txt; do
+                [ -f "$_gf" ] || continue
+                _gb=${_gf##*/}; _gb=${_gb%.txt}
+                case "$_gb" in ''|*[!A-Za-z0-9_-]*) continue ;; esac
+                echo "$_gb"
+            done
+            ;;
+        *)
+            printf '%s\n' "$_gv" | tr ',;' '  ' | tr ' ' '\n' | awk 'NF && !seen[$0]++'
+            ;;
+    esac
+}
+ga_msg_get() {   # 输出 "ok|err<TAB>文本"；超过 30 秒不显示
+    [ -f "$GA_MSG" ] || return 0
+    _mm=$(stat -c %Y "$GA_MSG" 2>/dev/null || echo 0)
+    _mn=$(date +%s 2>/dev/null || echo 0)
+    case "$_mm$_mn" in ''|*[!0-9]*) return 0 ;; esac
+    [ $((_mn - _mm)) -le 30 ] || return 0
+    head -n 1 "$GA_MSG" 2>/dev/null
+}
+ga_msg_set() { printf '%s\t%s\n' "$1" "$2" > "$GA_MSG" 2>/dev/null; }
+nf_ga_bake() {
+    [ -f "$GA_PAGE" ] || return 0
+    grep -q '<!--NFGA-BEGIN-->' "$GA_PAGE" 2>/dev/null || return 0
+    _gt=/tmp/nf-ga-page.$$
+    _go=/tmp/nf-ga-old.$$
+    if [ ! -f "$GAME_SH" ]; then
+        {
+            printf '  <div class="card gac gac-top">\n'
+            printf '    <div class="gac-st"><div class="gac-stt">游戏加速</div><div class="gac-sts">不可用 · 缺少 game-accel.sh</div></div>\n'
+            printf '  </div>\n'
+            printf '  <div class="card gac"><div class="gac-tip">未找到 tools/game-accel.sh，请重新安装套件。</div></div>\n'
+        } > "$_gt" 2>/dev/null
+    elif [ -f "$GA_EDIT" ]; then
+        # ===== 编辑态：出口网关键盘 =====
+        _buf=$(cat "$GA_EDIT" 2>/dev/null | tr -d '\r\n')
+        {
+            printf '  <div class="card gac gac-edt">\n'
+            printf '    <div class="gac-h"><span class="gac-tt">出口网关</span><span class="gac-th">编辑中</span></div>\n'
+            if [ -n "$_buf" ]; then
+                printf '    <div class="gac-in">%s<span class="gac-cur"></span></div>\n' "$_buf"
+            else
+                printf '    <div class="gac-in"><span class="ph">输入 IPv4 地址</span><span class="gac-cur"></span></div>\n'
+            fi
+            printf '    <div class="gac-tip">例如 192.168.1.10（旁路由 / 代理机 / 隧道对端）</div>\n'
+            printf '  </div>\n'
+            _msg=$(ga_msg_get)
+            [ -n "$_msg" ] && printf '  <div class="gac-msg %s">%s</div>\n' "${_msg%%	*}" "${_msg#*	}"
+            printf '  <div class="card gakwrap">\n'
+            printf '    <div class="gakline"><a class="gak" href="act:ga:dk:1">1</a><a class="gak" href="act:ga:dk:2">2</a><a class="gak" href="act:ga:dk:3">3</a><a class="gak fn" href="act:ga:dk:del">删除</a></div>\n'
+            printf '    <div class="gakline"><a class="gak" href="act:ga:dk:4">4</a><a class="gak" href="act:ga:dk:5">5</a><a class="gak" href="act:ga:dk:6">6</a><a class="gak fn" href="act:ga:dk:clr">清空</a></div>\n'
+            printf '    <div class="gakline"><a class="gak" href="act:ga:dk:7">7</a><a class="gak" href="act:ga:dk:8">8</a><a class="gak" href="act:ga:dk:9">9</a><a class="gak fn" href="act:ga:cancel">取消</a></div>\n'
+            printf '    <div class="gakline"><a class="gak" href="act:ga:dk:dot">.</a><a class="gak" href="act:ga:dk:0">0</a><a class="gak go wide" href="act:ga:save">保存</a></div>\n'
+            printf '  </div>\n'
+        } > "$_gt" 2>/dev/null
+    else
+        # ===== 浏览态：状态 + 网关 + 规则组 + 高级参数 =====
+        _gs=$(ga_state)
+        _on=0; _unconf=0; _cnt=0
+        case "$_gs" in
+            on*)           _on=1; _cnt=${_gs#on }; _cnt=${_cnt:-0} ;;
+            unconfigured*) _unconf=1 ;;
+        esac
+        _gwv=$(ga_stat gw)
+        _why=$(ga_stat why)
+        _markv=$(ga_stat markv); [ -n "$_markv" ] || _markv=0x166
+        _table=$(ga_stat table); [ -n "$_table" ] || _table=356
+        _prefv=$(ga_stat pref);  [ -n "$_prefv" ] || _prefv=1888
+        if [ "$_on" = 1 ]; then
+            _stxt="已开启 · ${_cnt} 条规则"; _swcls=on
+        elif [ "$_unconf" = 1 ]; then
+            _swcls=off
+            case "$_why" in
+                nogw|badgw)     _stxt="未配置 · 请先设置出口网关" ;;
+                norules)        _stxt="未配置 · 规则为空" ;;
+                badgame)        _stxt="未配置 · 规则组无效" ;;
+                notools)        _stxt="不可用 · 缺少 ipset/iptables" ;;
+                badmark|badspec) _stxt="未配置 · 高级参数有误" ;;
+                *)              _stxt="未配置 · 配置不完整" ;;
+            esac
+        else
+            _stxt="未开启 · 点右侧开关启用"; _swcls=off
+        fi
+        _sel=$(ga_sel_list)
+        _seln=$(printf '%s\n' "$_sel" | awk 'NF' | wc -l | tr -d ' ')
+        _total=$(sh "$GAME_SH" count 2>/dev/null | tail -n 1)
+        case "$_total" in ''|*[!0-9]*) _total=0 ;; esac
+        {
+            printf '  <div class="card gac gac-top">\n'
+            printf '    <div class="gac-st"><div class="gac-stt">游戏加速</div><div class="gac-sts">%s</div></div>\n' "$_stxt"
+            printf '    <a href="act:gameacc:toggle" class="sw %s"><span class="kn"></span></a>\n' "$_swcls"
+            printf '  </div>\n'
+            _msg=$(ga_msg_get)
+            [ -n "$_msg" ] && printf '  <div class="gac-msg %s">%s</div>\n' "${_msg%%	*}" "${_msg#*	}"
+            printf '  <div class="card gac">\n'
+            printf '    <div class="gac-h"><span class="gac-tt">出口网关</span><span class="gac-th">策略路由出口</span></div>\n'
+            if [ -n "$_gwv" ]; then
+                printf '    <a href="act:ga:gw" class="gac-gw"><span class="gac-gwv">%s</span><span class="gac-go">›</span></a>\n' "$_gwv"
+            else
+                printf '    <a href="act:ga:gw" class="gac-gw"><span class="gac-gwv dim">未设置 · 点此填写</span><span class="gac-go">›</span></a>\n'
+            fi
+            printf '    <div class="gac-tip">命中规则的流量经策略路由发往该 IP</div>\n'
+            printf '  </div>\n'
+            printf '  <div class="card gac">\n'
+            printf '    <div class="gac-h"><span class="gac-tt">规则组</span><span class="gac-th">已选 %s 组 · %s 条</span></div>\n' "$_seln" "$_total"
+            printf '    <div class="gac-grps">\n'
+            _anyg=0
+            for _gf in "$GAME_DIR"/rules/*.txt; do
+                [ -f "$_gf" ] || continue
+                _gb=${_gf##*/}; _gb=${_gb%.txt}
+                case "$_gb" in ''|*[!A-Za-z0-9_-]*) continue ;; esac
+                _anyg=1
+                _gc=$(sh "$GAME_SH" count "$_gb" 2>/dev/null | tail -n 1)
+                case "$_gc" in ''|*[!0-9]*) _gc=0 ;; esac
+                _gon=""; _gmk=""
+                if printf '%s\n' "$_sel" | grep -qx "$_gb"; then _gon=" on"; _gmk="✓ "; fi
+                printf '      <a href="act:ga:grp:%s" class="gag%s">%s%s · %s</a>\n' "$_gb" "$_gon" "$_gmk" "$(ga_gname "$_gb")" "$_gc"
+            done
+            [ "$_anyg" = 1 ] || printf '      <div class="gac-tip">rules/ 目录下没有规则文件（新建 组名.txt 后自动出现）</div>\n'
+            printf '    </div>\n'
+            printf '    <div class="gac-tip">点按添加 / 取消（可多选），保存后立即生效</div>\n'
+            printf '  </div>\n'
+            printf '  <div class="card gac gac-adv"><span class="gac-advt">高级参数</span><span class="gac-advv">mark %s · table %s · pref %s（改 conf）</span></div>\n' "$_markv" "$_table" "$_prefv"
+        } > "$_gt" 2>/dev/null
+    fi
+    awk '/<!--NFGA-BEGIN-->/{f=1;next} /<!--NFGA-END-->/{f=0} f' "$GA_PAGE" 2>/dev/null > "$_go"
+    if cmp -s "$_gt" "$_go" 2>/dev/null; then
+        rm -f "$_gt" "$_go" 2>/dev/null
+        return 0
+    fi
+    awk -v newf="$_gt" '
+        /<!--NFGA-BEGIN-->/ { print; while ((getline line < newf) > 0) print line; close(newf); skip=1; next }
+        /<!--NFGA-END-->/   { skip=0; print; next }
+        { if (!skip) print }
+    ' "$GA_PAGE" > "$GA_PAGE.nfga.$$" 2>/dev/null \
+        && mv -f "$GA_PAGE.nfga.$$" "$GA_PAGE" 2>/dev/null \
+        && say "ga-page: updated"
+    rm -f "$GA_PAGE.nfga.$$" "$_gt" "$_go" 2>/dev/null
+    return 0
+}
+nf_ga_edit_start() {
+    ga_stat gw | tr -d '\r\n' > "$GA_EDIT" 2>/dev/null
+    rm -f "$GA_MSG" 2>/dev/null
+    nf_ga_bake
+}
+nf_ga_key() {
+    case "$1" in ''|*[!a-z0-9]*) return 0 ;; esac
+    [ -f "$GA_EDIT" ] || return 0
+    _buf=$(cat "$GA_EDIT" 2>/dev/null | tr -d '\r\n')
+    case "$1" in
+        del) _buf=$(printf '%s' "$_buf" | sed 's/.$//') ;;
+        clr) _buf="" ;;
+        dot)
+            _dn=$(printf '%s' "$_buf" | awk -F. '{ print NF - 1 }')
+            if [ -n "$_buf" ] && [ "$_dn" -lt 3 ] && [ "${#_buf}" -lt 15 ]; then
+                _buf="${_buf}."
+            fi
+            ;;
+        *)
+            _last=${_buf##*.}
+            if [ "${#_buf}" -lt 15 ] && [ "${#_last}" -lt 3 ]; then
+                _buf="${_buf}$1"
+            fi
+            ;;
+    esac
+    printf '%s' "$_buf" > "$GA_EDIT" 2>/dev/null
+    rm -f "$GA_MSG" 2>/dev/null
+    nf_ga_bake
+}
+nf_ga_save() {
+    [ -f "$GA_EDIT" ] || return 0
+    _buf=$(cat "$GA_EDIT" 2>/dev/null | tr -d '\r\n \t')
+    _or=$(sh "$GAME_SH" confset gw "$_buf" 2>&1 | tail -n 1)
+    case "$_or" in
+        OK*)
+            rm -f "$GA_EDIT" 2>/dev/null
+            case "$_or" in
+                *reloaded=1*) ga_msg_set ok "已保存并生效：$_buf" ;;
+                *)            ga_msg_set ok "已保存：$_buf" ;;
+            esac
+            ;;
+        WARN*)
+            rm -f "$GA_EDIT" 2>/dev/null
+            ga_msg_set err "已保存，但重新下发失败（稍后自动重试）"
+            ;;
+        *)
+            case "$_or" in
+                ERR\ badgw*|ERR\ nogw*) ga_msg_set err "地址无效：$_buf（需形如 192.168.1.10）" ;;
+                *) ga_msg_set err "保存失败：${_or#ERR }" ;;
+            esac
+            ;;
+    esac
+    nf_game_bake
+    nf_ga_bake
+}
+nf_ga_cancel() {
+    rm -f "$GA_EDIT" 2>/dev/null
+    ga_msg_set ok "已取消编辑"
+    nf_ga_bake
+}
+nf_ga_grp() {
+    _g=$1
+    case "$_g" in ''|*[!A-Za-z0-9_-]*) return 0 ;; esac
+    rm -f "$GA_MSG" 2>/dev/null
+    if [ ! -f "$GAME_DIR/rules/$_g.txt" ]; then
+        ga_msg_set err "规则组不存在：$_g"
+        nf_ga_bake
+        return 0
+    fi
+    _cur=$(ga_sel_list | tr '\n' ' ')
+    _hit=0
+    for _x in $_cur; do [ "$_x" = "$_g" ] && _hit=1; done
+    if [ "$_hit" = 1 ]; then
+        _new=""
+        for _x in $_cur; do [ "$_x" = "$_g" ] || _new="$_new $_x"; done
+        _new=$(printf '%s' "$_new" | sed 's/^ *//; s/ *$//')
+        if [ -z "$_new" ]; then
+            ga_msg_set err "至少保留一个规则组"
+            nf_ga_bake
+            return 0
+        fi
+    else
+        _new=$(printf '%s' "$_cur" | sed 's/^ *//; s/ *$//')
+        _new="${_new:+$_new }$_g"
+    fi
+    _newc=$(printf '%s' "$_new" | tr ' ' ',')
+    _or=$(sh "$GAME_SH" confset game "$_newc" 2>&1 | tail -n 1)
+    case "$_or" in
+        OK*)
+            case "$_or" in
+                *reloaded=1*) ga_msg_set ok "规则组已更新并生效" ;;
+                *)            ga_msg_set ok "规则组已保存（${_newc}）" ;;
+            esac
+            ;;
+        WARN*) ga_msg_set err "已保存，但重新下发失败（稍后自动重试）" ;;
+        *)     ga_msg_set err "保存失败：${_or#ERR }" ;;
+    esac
+    nf_game_bake
+    nf_ga_bake
 }
 
 # ── 夜间深度省电开关（默认开启；屏幕「省电」页，点击 act:nfdeep:toggle）────
@@ -1008,6 +1279,7 @@ run() {
     nf_ws_boot
     nf_owrt_menu
     nf_game_bake
+    nf_ga_bake
     nf_deep_bake
     nf_dtap_bake
     nf_glass_bake
@@ -1043,7 +1315,7 @@ run() {
                 #  2) 日志里是 act=act:nfup:go（act= 前缀 + href 原值）
                 # v0.3.8.53：同时匹配 act:nfup:* 与 act:nfreset:*
                 hit=$(tail -c +$((off + 1)) "$LOG" 2>/dev/null \
-                      | grep -o -e 'act:nfup:[a-z]*' -e 'act:nfreset:[a-z]*' -e 'act:owrt:[a-z]*' -e 'act:gameacc:[a-z]*' -e 'act:nfdeep:[a-z0-9:]*' -e 'act:nfdtap:[a-z]*' -e 'act:nfglass:[a-z]*' -e 'act:nfrlfall:[a-z]*' | tail -n 1)
+                      | grep -o -e 'act:nfup:[a-z]*' -e 'act:nfreset:[a-z]*' -e 'act:owrt:[a-z]*' -e 'act:gameacc:[a-z]*' -e 'act:ga:[A-Za-z0-9:_-]*' -e 'act:sub:gameacc\.html' -e 'act:nfdeep:[a-z0-9:]*' -e 'act:nfdtap:[a-z]*' -e 'act:nfglass:[a-z]*' -e 'act:nfrlfall:[a-z]*' | tail -n 1)
                 off=$sz
                 case "${hit:-}" in
                     act:nfup:go)         say "tap go";    online_update ;;
@@ -1051,6 +1323,12 @@ run() {
                     act:nfreset:confirm) say "tap factory"; factory_reset_click ;;
                     act:owrt:go)         say "tap owrt";   owrt_switch ;;
                     act:gameacc:toggle)  say "tap gameacc"; gameacc_toggle ;;
+                    act:sub:gameacc.html) say "tap ga-page"; rm -f "$GA_EDIT" "$GA_MSG" 2>/dev/null; nf_ga_bake ;;
+                    act:ga:gw)           say "tap ga-gw";   nf_ga_edit_start ;;
+                    act:ga:dk:*)         say "tap ga-key";  nf_ga_key "${hit#act:ga:dk:}" ;;
+                    act:ga:save)         say "tap ga-save"; nf_ga_save ;;
+                    act:ga:cancel)       say "tap ga-cancel"; nf_ga_cancel ;;
+                    act:ga:grp:*)        say "tap ga-grp";  nf_ga_grp "${hit#act:ga:grp:}" ;;
                     act:nfdeep:toggle)   say "tap nfdeep";  deepsleep_toggle ;;
                     act:nfdeep:sh:d)     say "tap deep-";    nf_deep_step sh -1 ;;
                     act:nfdeep:sh:u)     say "tap deep+";    nf_deep_step sh 1 ;;
@@ -1067,7 +1345,7 @@ run() {
         # 息屏时保持原来的 60 秒一次，避免多耗电。
         _nf_gap=$(( _nf_now - _nf_last ))
         if { [ "$_idle_on" = 1 ] && [ "$_nf_gap" -ge 60 ]; } || { [ "$_idle_on" != 1 ] && [ "$_nf_gap" -ge 20 ]; }; then
-            bake; nf_owrt_menu; nf_game_bake; nf_deep_bake; nf_dtap_bake; nf_glass_bake; nf_rlfall_bake
+            bake; nf_owrt_menu; nf_game_bake; nf_ga_bake; nf_deep_bake; nf_dtap_bake; nf_glass_bake; nf_rlfall_bake
             _nf_last=$_nf_now
         fi
     done

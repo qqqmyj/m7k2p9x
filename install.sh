@@ -516,7 +516,7 @@ ui_enhance() {
         # 设备 ui-extra 里没有 → [ -f ] 失败 → continue → style.css 永远补不上，
         # 通知栏就只能用旧定义（缺 .nbbflat/.nbqi → 亮度条压按钮、图标压文字）。
         # 这三个文件必须跟着一起铺，才能保证后续追加有源可用。
-        for f in v-nbar.css v-mband.css v-nfupd.css v-nfx.css v-mmnode.css v-rlfall.css v064.css v065.css v068.css v069.css v0610.css v0611.css v0613.css v0614.css v0615.css v0616.css v0617.css v0618.css v0619.css v0620.css v0621.css adblock.html mihomo.html mmnode.html; do
+        for f in v-nbar.css v-mband.css v-nfupd.css v-nfx.css v-mmnode.css v-rlfall.css v-gameacc.css v064.css v065.css v068.css v069.css v0610.css v0611.css v0613.css v0614.css v0615.css v0616.css v0617.css v0618.css v0619.css v0620.css v0621.css adblock.html mihomo.html mmnode.html; do
             [ -f "$c/$f" ] || continue
             case "$f" in
                 # 【v0.3.8.40 修复 · 状态栏样式源文件永远不刷新】
@@ -850,10 +850,10 @@ AWKEOF
         fi
         break
     done
-    # (G) WiFi 设置合集子页：wifiset / wdevices / wpower / hsrdetail（v0.3.8.27 全丢）。
+    # (G) WiFi 设置合集子页：wifiset / wdevices / wpower / hsrdetail / gameacc。
     #     不铺的话「WiFi 设置」卡点进去白屏，频段/设备/功率/NFC 全丢；
-    #     hsrdetail 缺了则高铁模式详情页 404。
-    for _wf in wifiset.html wdevices.html wpower.html hsrdetail.html; do
+    #     hsrdetail 缺了则高铁模式详情页 404；gameacc 缺了则游戏加速参数页 404。
+    for _wf in wifiset.html wdevices.html wpower.html hsrdetail.html gameacc.html; do
         _wsrc=""
         [ -f "$SRC/plugin/ui/subpages/$_wf" ] && _wsrc="$SRC/plugin/ui/subpages/$_wf"
         [ -z "$_wsrc" ] && [ -f "$SRC/ui/subpages/$_wf" ] && _wsrc="$SRC/ui/subpages/$_wf"
@@ -887,7 +887,7 @@ AWKEOF
         #   圆环占位盒高度为 0 → 屏幕程序 html_view_rect("#nfxd-ring") 拿不到
         #   rw>40 && rh>40 → 环不画，环内上下行文字挤成一列。
         #   真机表现：网络页没有彩色圆环（与已装新版 CSS 的设备对比明显不同）。
-        for _cf in v-mband.css v-nfupd.css v-nbar.css v-nfx.css v-mmnode.css v-hsrdetail.css v-rlfall.css; do
+        for _cf in v-mband.css v-nfupd.css v-nbar.css v-nfx.css v-mmnode.css v-hsrdetail.css v-rlfall.css v-gameacc.css; do
             _csrc=""
             [ -f "$SRC/plugin/ui-extra/$_cf" ] && _csrc="$SRC/plugin/ui-extra/$_cf"
             [ -z "$_csrc" ] && [ -f "$UE/$_cf" ] && _csrc="$UE/$_cf"
@@ -925,6 +925,8 @@ AWKEOF
                 v-hsrdetail.css) _mk='NF-HSRDET v0.4.1' ;;
                 # 中继页「断网自动回落流量」开关行样式（v0.4.7.3 新增）
                 v-rlfall.css)   _mk='NF-RL-FALLBACK' ;;
+                # 游戏加速参数子页（gameacc.html）样式
+                v-gameacc.css)  _mk='NF-GAMEACC' ;;
                 *) _mk='' ;;
             esac
             [ -n "$_mk" ] || continue

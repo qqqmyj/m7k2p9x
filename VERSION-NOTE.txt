@@ -1,4 +1,4 @@
-U60Pro新面孔 v0.4.7.4（游戏加速改用内置 ipset + 策略路由）
+U60Pro新面孔 v0.4.7.4（游戏加速改用内置 ipset + 策略路由；多规则组 + 屏幕参数页）
 
 小改动版本，基于 v0.4.7.3（其余功能与设置均不变）：
 - 【替换】屏幕「WiFi 设置」页的「游戏加速」开关不再切换官方 Game_mode QoS，
@@ -22,11 +22,26 @@ U60Pro新面孔 v0.4.7.4（游戏加速改用内置 ipset + 策略路由）
 - 【界面】开关行三种状态：已开启 · N 条规则 / 未开启 · 点按启用 /
   未配置 · 填出口网关；周期刷新（20 秒）顺带 ensure：有开启标记但内核表项丢失
   （重连、刷新路由后）自动重新下发。
+- 【新增】屏幕参数子页 subpages/gameacc.html（点 WiFi 设置页「游戏加速」文字进入，
+  与「高铁模式」一致；右侧开关仍直接启停）：
+  · 出口网关：点网关行进编辑态，自绘数字键盘（0-9 / . / 删除 / 清空 / 取消 / 保存）
+    输入 IPv4；保存校验通过后写 conf 的 gw=（game-accel.sh confset gw），
+    非法地址（如 999.1.1.1）停在编辑态并提示，conf 不改；
+  · 规则组：扫描 rules/*.txt 列出各组（名称 + 条数），点按即可加选/取消（可多选，
+    至少保留一组），写 conf 的 game=（逗号列表，confset game）；自建规则文件会
+    自动出现在列表；顶部显示已选组数与合并条数；
+  · 加速开启中改网关或规则组会自动重载（ipset 与策略路由即时更新），关闭时只保存；
+    页面给出「已保存并生效 / 地址无效 / 至少保留一个规则组」等提示；
+  · 高级参数 mark / table / pref 在页面底部只读展示，仍在 conf 里改；
+    周期 20 秒刷新各状态，页面内容不变不重写（保持 mtime，避免屏幕无谓重载）。
 - 【开机 / 卸载】plugin/start.sh 开机时若存在 /data/plugins/u60-game-accel/enabled
   自动 restore 重新下发；后台面板的卸载脚本先 disable 清理表项再删除数据目录。
 - 【打包】新增 plugin/tools/game-accel.sh、plugin/gameacc/conf、
-  plugin/gameacc/rules/wangzhe.txt、plugin/gameacc/rules/peace.txt 共 4 个文件；
-  SHA256SUMS 由 152 项变为 156 项；nf-install.js 与 nfinst-plugin.txt 同步更新，
+  plugin/gameacc/rules/wangzhe.txt、plugin/gameacc/rules/peace.txt、
+  plugin/ui/subpages/gameacc.html、plugin/ui-extra/v-gameacc.css 共 6 个文件
+  （v-gameacc.css 由 install.sh 拷贝并追加到 style.css，签名 NF-GAMEACC；
+   gameacc.html 加入 WiFi 设置子页铺放清单）；SHA256SUMS 由 152 项变为 158 项；
+  nf-install.js 与 nfinst-plugin.txt 同步更新，
   @plugin-ver 为 v0.4.7.4，更新说明默认最新 3 条（v0.4.7.4、v0.4.7.3、v0.4.7.2），
   v0.4.7.1 及更早共 13 条收进「更早版本」折叠区。
 

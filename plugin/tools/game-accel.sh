@@ -23,6 +23,8 @@
 #   apply     按当前 conf/rules 重下发（会写 enabled 标记）
 #   restore   开机：有 enabled 标记则重新下发
 #   ensure    周期自愈：有 enabled 标记但内核表项缺失时重新下发
+#   confset <key> <value>   改 conf 的 gw / game（校验后写回；启用中会自动重载）
+#   count [组名]            该组（或 game= 当前值）的有效规则条数
 #
 # 调试：可 export GAMEACC_ROOT=/tmp/xxx 指向临时数据目录（不动设备上的配置）。
 PATH="$PATH:/usr/sbin:/usr/bin:/sbin:/bin"
@@ -245,6 +247,9 @@ do_status() {
     echo "pkts=$_p"
     echo "gw=$GW"
     echo "game=$GAME"
+    echo "markv=$MARK"
+    echo "table=$TABLE"
+    echo "pref=$PREF"
     echo "why=$_why"
 }
 
@@ -340,6 +345,74 @@ do_ensure() {
     do_enable
 }
 
+# 写回 conf 的单项（保留注释与其它行；没有该键则追加）
+# 返回输出：OK saved <key>=<val> [reloaded=1] / WARN saved ... reload failed / ERR <why>
+do_confset() {
+    _ck=${1:-}; _cv=${2:-}
+    case "$_ck" in
+        gw)
+            is_ipv4 "$_cv" || { echo "ERR badgw"; return 1; }
+            ;;
+        game)
+            _cg=$(resolve_games "$_cv") || { echo "ERR badgame"; return 1; }
+            [ -n "$_cg" ] || { echo "ERR norules"; return 1; }
+            for _cn in $_cg; do
+                [ -f "$RULES/$_cn.txt" ] || { echo "ERR norules"; return 1; }
+            done
+            _cc=$(rules_files_parse "$_cg" | wc -l | tr -d ' ')
+            case "$_cc" in ''|*[!0-9]*) _cc=0 ;; esac
+            [ "$_cc" -gt 0 ] || { echo "ERR norules"; return 1; }
+            ;;
+        *) echo "ERR badkey"; return 2 ;;
+    esac
+    [ -f "$CONF" ] || { mkdir -p "$ROOT" 2>/dev/null; : > "$CONF" 2>/dev/null; }
+    _ct=/tmp/.u60-gameacc.conf.$$
+    awk -v k="$_ck" -v v="$_cv" '
+      BEGIN { done = 0 }
+      { sub(/\r$/, "") }
+      /^[ \t]*#/ || index($0, "=") == 0 { print; next }
+      {
+        kk = substr($0, 1, index($0, "=") - 1)
+        gsub(/[ \t]/, "", kk)
+        if (kk == k) { if (!done) { print k "=" v; done = 1 } ; next }
+        print
+      }
+      END { if (!done) print k "=" v }
+    ' "$CONF" > "$_ct" 2>/dev/null && mv -f "$_ct" "$CONF" 2>/dev/null || {
+        rm -f "$_ct" 2>/dev/null
+        echo "ERR write"
+        return 1
+    }
+    say "confset $_ck=$_cv"
+    if [ -f "$FLAG" ]; then
+        _cored=$(do_enable 2>&1); _corc=$?
+        if [ "$_corc" -ne 0 ]; then
+            say "confset saved but reload failed: $_cored"
+            echo "WARN saved $_ck=$_cv reload=$_cored"
+            return 3
+        fi
+        echo "OK saved $_ck=$_cv reloaded=1"
+        return 0
+    fi
+    echo "OK saved $_ck=$_cv reloaded=0"
+    return 0
+}
+
+do_count() {
+    _cg=$(resolve_games "${1:-}") || { echo 0; return 0; }
+    if [ -z "${1:-}" ]; then
+        load_raw
+        _cg=$(resolve_games "$GAME") || { echo 0; return 0; }
+    fi
+    [ -n "$_cg" ] || { echo 0; return 0; }
+    for _cn in $_cg; do
+        [ -f "$RULES/$_cn.txt" ] || { echo 0; return 0; }
+    done
+    _cc=$(rules_files_parse "$_cg" | wc -l | tr -d ' ')
+    case "$_cc" in ''|*[!0-9]*) _cc=0 ;; esac
+    echo "$_cc"
+}
+
 case "${1:-status}" in
     state)   do_state ;;
     status)  do_status ;;
@@ -349,6 +422,8 @@ case "${1:-status}" in
     apply|reload) do_enable ;;
     restore) do_restore ;;
     ensure)  do_ensure ;;
+    confset) do_confset "$2" "$3" ;;
+    count)   do_count "$2" ;;
     clean)   load_raw; have_tools && do_clean ;;
-    *) echo "usage: $0 state|status|enable|disable|toggle|apply|restore|ensure" >&2; exit 2 ;;
+    *) echo "usage: $0 state|status|enable|disable|toggle|apply|restore|ensure|confset <key> <val>|count [game]" >&2; exit 2 ;;
 esac
