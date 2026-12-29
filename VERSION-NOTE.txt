@@ -14,8 +14,14 @@ U60Pro新面孔 v0.4.7.6（游戏加速网关自动取默认网关，手填不�
     「原填网关 x 当前不可达，已自动改用默认网关」；
   · 编辑时清空保存 = 设为自动（confset gw auto，立即生效），填合法 IP 即固定手动；
   · 参数页新增 gwmode / gwcfg 状态输出，便于排查。
+- 【界面】电池与充电页「充电限流」的数值与单位不再折成两行（2000 / mA）：
+  · plugin/ui/style.css 的 .cstv 数值区由 74px / 24px 改为 104px / 21px
+    并禁止折行（white-space: nowrap），「5000 mA」等 4 位数值也单行显示；
+  · 充电上限与充电限流两行共用同一宽度，± 按钮保持上下对齐；
+    CPU 调度页（电池阈值 / CPU 阈值）沿用同一 .cstv，显示不受影响。
 - 【打包】修改 plugin/tools/game-accel.sh、plugin/screen-update.sh、
-  plugin/gameacc/conf 与版本/说明文件，文件清单不变（SHA256SUMS 仍 158 项）；
+  plugin/gameacc/conf、plugin/ui/style.css 与版本/说明文件，文件清单不变
+  （SHA256SUMS 仍 158 项）；
   @plugin-ver 为 v0.4.7.6，更新说明默认最新 3 条（v0.4.7.6、v0.4.7.5、v0.4.7.4），
   v0.4.7.3 及更早共 15 条收进「更早版本」折叠区。
 

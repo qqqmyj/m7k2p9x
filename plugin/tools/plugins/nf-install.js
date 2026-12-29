@@ -145,7 +145,7 @@
       <div class="ni-note-t">更新说明</div>
       <div class="ni-note-c">
         <div class="ni-log">
-          <div class="ni-log-i top"><span class="v">v0.4.7.6</span><span class="d">游戏加速网关自动取默认网关，不可达自动回退</span></div>
+          <div class="ni-log-i top"><span class="v">v0.4.7.6</span><span class="d">游戏加速网关自动取默认网关；充电限流单行显示</span></div>
           <div class="ni-log-i"><span class="v">v0.4.7.5</span><span class="d">修复充电上限仍充满；设置页恢复售后群</span></div>
           <div class="ni-log-i"><span class="v">v0.4.7.4</span><span class="d">游戏加速内置规则路由；屏幕可改网关与规则组</span></div>
           <div class="ni-more" id="ni_more">

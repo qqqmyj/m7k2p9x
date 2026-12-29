@@ -1982,7 +1982,9 @@ body.dark  .cstb { background: rgba(255,255,255,.06); border: 1px solid rgba(255
 body.light .cstb { background: rgba(255,255,255,.72); border: 1px solid rgba(255,255,255,.6); color: inherit; }
 body.dark  .cstb.dim { color: rgba(241,243,246,.25); border-color: rgba(255,255,255,.05); }   /* litehtml 不认 opacity */
 body.light .cstb.dim { color: rgba(20,24,32,.25); }
-.cstv { display: block; width: 74px; text-align: center; font-family: num; font-size: 24px; line-height: 30px; }
+/* 数值区加宽到 96px、字号 22px 并禁止折行：充电限流「2000 mA」在 74px/24px 下会折成
+   「2000」/「mA」两行；电池页与 CPU 调度页共用 .cstv，统一加宽保持两行按钮对齐。 */
+.cstv { display: block; width: 104px; text-align: center; font-family: num; font-size: 21px; line-height: 30px; white-space: nowrap; }
 .cstv .u { font-family: inherit; font-size: 13px; }
 .cstv.t { font-family: inherit; font-size: 18px; }
 .cbar { position: relative; height: 8px; border-radius: 4px; margin: 9px 0 5px; }
