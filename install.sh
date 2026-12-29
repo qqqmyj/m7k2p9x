@@ -2185,19 +2185,30 @@ else
     say "RCLOCAL-WARN /etc/rc.local 语法仍异常，详见 $_AUTOLOG（请反馈该文件）"
 fi
 
-# ── 7b. 游戏加速数据目录（配置/预置规则；已存在一律不覆盖）──
+# ── 7b. 游戏加速数据目录（配置/预置规则）──
 # 设备端文件：/data/plugins/u60-game-accel/conf 与 rules/*.txt（用户可自己改），
 # 脚本本体 tools/game-accel.sh 由上面 ADD-TOOL / 整装拷贝铺放。
+# conf 只在不存在时铺放（保住网关等用户配置）；预置规则 wangzhe / peace
+# 内容有变化就覆盖设备旧件（旧件先备份为同名 .bak），自建的其它 .txt 不动。
 GA_SRC="$SRC/plugin/gameacc"
 [ -d "$GA_SRC" ] || GA_SRC="$SRC/gameacc"
 GA=/data/plugins/u60-game-accel
 if [ -d "$GA_SRC" ]; then
     mkdir -p "$GA/rules" 2>/dev/null
-    for _gf in conf rules/wangzhe.txt rules/peace.txt; do
+    if [ -f "$GA_SRC/conf" ] && [ ! -f "$GA/conf" ]; then
+        cp -f "$GA_SRC/conf" "$GA/conf" 2>/dev/null && say "GAMEACC 已铺放 conf"
+    fi
+    for _gf in rules/wangzhe.txt rules/peace.txt; do
         [ -f "$GA_SRC/$_gf" ] || continue
-        [ -f "$GA/$_gf" ] && continue
-        mkdir -p "$GA/$(dirname "$_gf")" 2>/dev/null
-        cp -f "$GA_SRC/$_gf" "$GA/$_gf" 2>/dev/null && say "GAMEACC 已铺放 $_gf"
+        if [ -f "$GA/$_gf" ] && cmp -s "$GA_SRC/$_gf" "$GA/$_gf" 2>/dev/null; then
+            continue
+        fi
+        if [ -f "$GA/$_gf" ]; then
+            cp -f "$GA/$_gf" "$GA/$_gf.bak" 2>/dev/null
+            cp -f "$GA_SRC/$_gf" "$GA/$_gf" 2>/dev/null && say "GAMEACC 已更新 $_gf（旧件存 .bak）"
+        else
+            cp -f "$GA_SRC/$_gf" "$GA/$_gf" 2>/dev/null && say "GAMEACC 已铺放 $_gf"
+        fi
     done
 fi
 
