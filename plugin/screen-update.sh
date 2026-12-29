@@ -875,7 +875,7 @@ nf_ga_bake() {
             else
                 printf '    <div class="gac-in"><span class="ph">输入 IPv4 地址</span><span class="gac-cur"></span></div>\n'
             fi
-            printf '    <div class="gac-tip">例如 192.168.1.10（旁路由 / 代理机 / 隧道对端）</div>\n'
+            printf '    <div class="gac-tip">例如 192.168.1.10；清空保存 = 自动取默认网关</div>\n'
             printf '  </div>\n'
             _msg=$(ga_msg_get)
             [ -n "$_msg" ] && printf '  <div class="gac-msg %s">%s</div>\n' "${_msg%%	*}" "${_msg#*	}"
@@ -895,6 +895,8 @@ nf_ga_bake() {
             unconfigured*) _unconf=1 ;;
         esac
         _gwv=$(ga_stat gw)
+        _gwm=$(ga_stat gwmode)
+        _gwc=$(ga_stat gwcfg)
         _why=$(ga_stat why)
         _markv=$(ga_stat markv); [ -n "$_markv" ] || _markv=0x166
         _table=$(ga_stat table); [ -n "$_table" ] || _table=356
@@ -928,11 +930,21 @@ nf_ga_bake() {
             printf '  <div class="card gac">\n'
             printf '    <div class="gac-h"><span class="gac-tt">出口网关</span><span class="gac-th">策略路由出口</span></div>\n'
             if [ -n "$_gwv" ]; then
-                printf '    <a href="act:ga:gw" class="gac-gw"><span class="gac-gwv">%s</span><span class="gac-go">›</span></a>\n' "$_gwv"
+                if [ "$_gwm" = auto ] || [ "$_gwm" = fallback ]; then
+                    printf '    <a href="act:ga:gw" class="gac-gw"><span class="gac-gwv">自动 · %s</span><span class="gac-go">›</span></a>\n' "$_gwv"
+                else
+                    printf '    <a href="act:ga:gw" class="gac-gw"><span class="gac-gwv">%s</span><span class="gac-go">›</span></a>\n' "$_gwv"
+                fi
             else
                 printf '    <a href="act:ga:gw" class="gac-gw"><span class="gac-gwv dim">未设置 · 点此填写</span><span class="gac-go">›</span></a>\n'
             fi
-            printf '    <div class="gac-tip">命中规则的流量经策略路由发往该 IP</div>\n'
+            if [ "$_gwm" = fallback ]; then
+                printf '    <div class="gac-tip">原填网关 %s 当前不可达，已自动改用默认网关</div>\n' "${_gwc:-—}"
+            elif [ "$_gwm" = auto ]; then
+                printf '    <div class="gac-tip">已按当前默认网关自动设置；点按可改为手动地址</div>\n'
+            else
+                printf '    <div class="gac-tip">命中规则的流量经策略路由发往该 IP；清空保存 = 自动取默认网关</div>\n'
+            fi
             printf '  </div>\n'
             printf '  <div class="card gac">\n'
             printf '    <div class="gac-h"><span class="gac-tt">规则组</span><span class="gac-th">已选 %s 组 · %s 条</span></div>\n' "$_seln" "$_total"
@@ -1003,6 +1015,32 @@ nf_ga_key() {
 nf_ga_save() {
     [ -f "$GA_EDIT" ] || return 0
     _buf=$(cat "$GA_EDIT" 2>/dev/null | tr -d '\r\n \t')
+    if [ -z "$_buf" ]; then
+        # 清空保存 = 恢复自动（取当前默认网关）
+        _or=$(sh "$GAME_SH" confset gw auto 2>&1 | tail -n 1)
+        case "$_or" in
+            OK*)
+                rm -f "$GA_EDIT" 2>/dev/null
+                _nga=$(ga_stat gw)
+                if [ -n "$_nga" ]; then
+                    case "$_or" in
+                        *reloaded=1*) ga_msg_set ok "已设为自动（默认网关 ${_nga}），已生效" ;;
+                        *)            ga_msg_set ok "已设为自动，当前默认网关：${_nga}" ;;
+                    esac
+                else
+                    ga_msg_set err "已设为自动，但当前未检测到默认网关"
+                fi
+                ;;
+            WARN*)
+                rm -f "$GA_EDIT" 2>/dev/null
+                ga_msg_set err "已设为自动，但重新下发失败（稍后自动重试）"
+                ;;
+            *) ga_msg_set err "保存失败：${_or#ERR }" ;;
+        esac
+        nf_game_bake
+        nf_ga_bake
+        return 0
+    fi
     _or=$(sh "$GAME_SH" confset gw "$_buf" 2>&1 | tail -n 1)
     case "$_or" in
         OK*)

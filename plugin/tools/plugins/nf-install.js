@@ -1,6 +1,6 @@
 <!-- [KANO_PLUGIN_START] 新面孔UI一键在线安装 -->
 <!-- [KANO_META] sid=新面孔UI一键在线安装;v=0.0.0 -->
-<!-- @plugin-ver:v0.4.7.5   @compat:0.3.x,1.0.19,1.0.21,1.0.22
+<!-- @plugin-ver:v0.4.7.6   @compat:0.3.x,1.0.19,1.0.21,1.0.22
      新面孔UI一键在线安装（公开源在线安装 + 本地安装包离线安装）。
      在线：从公开 GitHub 仓库下载源码归档；离线：把本机 .nfenc / .tar.gz 传到设备安装。
      解开后均运行包内 install.sh --update，仍做 gzip / tar / SHA256SUMS 校验。 -->
@@ -145,12 +145,13 @@
       <div class="ni-note-t">更新说明</div>
       <div class="ni-note-c">
         <div class="ni-log">
-          <div class="ni-log-i top"><span class="v">v0.4.7.5</span><span class="d">修复充电上限仍充满；设置页恢复售后群</span></div>
+          <div class="ni-log-i top"><span class="v">v0.4.7.6</span><span class="d">游戏加速网关自动取默认网关，不可达自动回退</span></div>
+          <div class="ni-log-i"><span class="v">v0.4.7.5</span><span class="d">修复充电上限仍充满；设置页恢复售后群</span></div>
           <div class="ni-log-i"><span class="v">v0.4.7.4</span><span class="d">游戏加速内置规则路由；屏幕可改网关与规则组</span></div>
-          <div class="ni-log-i"><span class="v">v0.4.7.3</span><span class="d">中继断网不回落开关；充电/中继不休眠断网</span></div>
           <div class="ni-more" id="ni_more">
             <div class="ni-more-t" id="ni_more_t"><span class="lbl"><span id="ni_more_x">更早版本</span><span class="ar"></span></span></div>
             <div class="ni-more-b">
+              <div class="ni-log-i old"><span class="v">v0.4.7.3</span><span class="d">中继断网不回落开关；充电/中继不休眠断网</span></div>
               <div class="ni-log-i old"><span class="v">v0.4.7.2</span><span class="d">修复「检查更新」拿不到最新版本</span></div>
               <div class="ni-log-i old"><span class="v">v0.4.7.1</span><span class="d">亮屏点击更跟手；周期刷新改为按时间</span></div>
               <div class="ni-log-i old"><span class="v">v0.4.7</span><span class="d">新增透明玻璃效果开关；页面无变化不重写</span></div>

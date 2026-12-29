@@ -24,6 +24,7 @@
 #   restore   开机：有 enabled 标记则重新下发
 #   ensure    周期自愈：有 enabled 标记但内核表项缺失时重新下发
 #   confset <key> <value>   改 conf 的 gw / game（校验后写回；启用中会自动重载）
+#                           gw 写 auto = 自动取当前默认网关
 #   count [组名]            该组（或 game= 当前值）的有效规则条数
 #
 # 调试：可 export GAMEACC_ROOT=/tmp/xxx 指向临时数据目录（不动设备上的配置）。
@@ -84,6 +85,49 @@ have_tools() {
     command -v ipset >/dev/null 2>&1 || return 1
     command -v iptables >/dev/null 2>&1 || return 1
     command -v ip >/dev/null 2>&1 || return 1
+    return 0
+}
+
+# 当前默认网关（优先看实际出口 ip route get，失败再退回默认路由首条）
+default_gw() {
+    _dg=
+    if command -v ip >/dev/null 2>&1; then
+        _dg=$(ip route get 1.1.1.1 2>/dev/null | sed -n 's/.* via \([0-9.]*\) .*/\1/p' | head -n 1)
+        is_ipv4 "$_dg" 2>/dev/null || \
+            _dg=$(ip route show default 2>/dev/null | sed -n 's/^default via \([0-9.]*\).*/\1/p' | head -n 1)
+    fi
+    is_ipv4 "$_dg" 2>/dev/null || return 1
+    printf '%s' "$_dg"
+}
+
+# 网关是否与本机直连（同网段）：手填网关必须直连才能当下一跳，否则 ip route add 会失败
+gw_onlink() {
+    _gl=$(ip route get "$1" 2>/dev/null | head -n 1)
+    # 取不到输出（旧版 ip 不支持 route get 等）无法判断 → 视为通过，保留手填值
+    [ -n "$_gl" ] || return 0
+    case "$_gl" in *" via "*) return 1 ;; esac
+    case "$_gl" in *" dev "*) return 0 ;; esac
+    return 0
+}
+
+# 解析出口网关（结果：_gr_raw conf 原值 / _gr_gw 生效值 / _gr_mode manual|auto|fallback）
+#   gw 留空或写 auto → 自动取当前默认网关
+#   手填但当前网络不可达（不在直连网段）→ 自动回退到默认网关（不改 conf，页面提示）
+gw_resolve() {
+    _gr_raw=$(cfg gw)
+    case "$_gr_raw" in
+        ''|[aA][uU][tT][oO])
+            _gr_mode=auto; _gr_gw=$(default_gw 2>/dev/null) ;;
+        *)
+            _gr_mode=manual; _gr_gw=$_gr_raw
+            if have_tools && ! gw_onlink "$_gr_gw"; then
+                _gr_def=$(default_gw 2>/dev/null)
+                if [ -n "$_gr_def" ] && [ "$_gr_def" != "$_gr_gw" ]; then
+                    _gr_mode=fallback; _gr_gw=$_gr_def
+                fi
+            fi
+            ;;
+    esac
     return 0
 }
 
@@ -155,7 +199,8 @@ rules_files_parse() {
 }
 
 load_raw() {
-    GW=$(cfg gw)
+    gw_resolve
+    GW=$_gr_gw; GWMODE=$_gr_mode; GWCFG=$_gr_raw
     GAME=$(cfg game); [ -n "$GAME" ] || GAME=wangzhe
     MARK=$(cfg mark); [ -n "$MARK" ] || MARK=$DEF_MARK
     TABLE=$(cfg table); [ -n "$TABLE" ] || TABLE=$DEF_TABLE
@@ -168,7 +213,8 @@ load_raw() {
 # 校验配置；通过返回 0，否则 V_WHY 给原因（nogw / badgw / norules / badgame / b盘...）
 validate_config() {
     V_WHY=""
-    V_GW=$(cfg gw)
+    gw_resolve
+    V_GW=$_gr_gw; V_GWMODE=$_gr_mode; V_GWCFG=$_gr_raw
     V_GAME=$(cfg game); [ -n "$V_GAME" ] || V_GAME=wangzhe
     V_MARK=$(cfg mark); [ -n "$V_MARK" ] || V_MARK=$DEF_MARK
     V_TABLE=$(cfg table); [ -n "$V_TABLE" ] || V_TABLE=$DEF_TABLE
@@ -246,6 +292,8 @@ do_status() {
     echo "entries=$_e"
     echo "pkts=$_p"
     echo "gw=$GW"
+    echo "gwmode=$GWMODE"
+    echo "gwcfg=$GWCFG"
     echo "game=$GAME"
     echo "markv=$MARK"
     echo "table=$TABLE"
@@ -270,6 +318,8 @@ do_state() {
 do_enable() {
     validate_config || { say "enable fail: $V_WHY"; echo "ERR $V_WHY"; return 1; }
     GW=$V_GW; MARK=$V_MARK; TABLE=$V_TABLE; PREF=$V_PREF; GAME=$V_GAME
+    [ "$V_GWMODE" = fallback ] && say "gw $V_GWCFG 不在直连网段，自动回退默认网关 $V_GW"
+    [ "$V_GWMODE" = auto ] && say "gw 自动取默认网关 $V_GW"
 
     _tmp=/tmp/.u60-gameacc.$$
     rules_files_parse "$V_GNAMES" > "$_tmp" 2>/dev/null || { rm -f "$_tmp"; say "enable fail: parse"; echo "ERR parse"; return 1; }
@@ -351,7 +401,10 @@ do_confset() {
     _ck=${1:-}; _cv=${2:-}
     case "$_ck" in
         gw)
-            is_ipv4 "$_cv" || { echo "ERR badgw"; return 1; }
+            case "$_cv" in
+                [aA][uU][tT][oO]) _cv=auto ;;
+                *) is_ipv4 "$_cv" || { echo "ERR badgw"; return 1; } ;;
+            esac
             ;;
         game)
             _cg=$(resolve_games "$_cv") || { echo "ERR badgame"; return 1; }
