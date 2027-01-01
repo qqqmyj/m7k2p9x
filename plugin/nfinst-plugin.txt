@@ -1,6 +1,6 @@
 <!-- [KANO_PLUGIN_START] 新面孔UI一键在线安装 -->
 <!-- [KANO_META] sid=新面孔UI一键在线安装;v=0.0.0 -->
-<!-- @plugin-ver:v0.4.7.6   @compat:0.3.x,1.0.19,1.0.21,1.0.22
+<!-- @plugin-ver:v0.4.7.7   @compat:0.3.x,1.0.19,1.0.21,1.0.22
      新面孔UI一键在线安装（公开源在线安装 + 本地安装包离线安装）。
      在线：从公开 GitHub 仓库下载源码归档；离线：把本机 .nfenc / .tar.gz 传到设备安装。
      解开后均运行包内 install.sh --update，仍做 gzip / tar / SHA256SUMS 校验。 -->
@@ -40,9 +40,21 @@
 #NFINST_root .ni-btn.pri{border-color:transparent;background:linear-gradient(135deg,var(--ni-acc),var(--ni-acc2));color:#04121c}
 #NFINST_root .ni-btn:disabled{opacity:.42;cursor:not-allowed}
 #NFINST_root .ni-loc-tip{margin-top:6px;font-size:10px;line-height:1.55;color:#8fa4bc;word-break:break-word}
-#NFINST_root .ni-bar{margin-top:10px;height:6px;border-radius:4px;background:rgba(127,127,127,.2);overflow:hidden;display:none}
-#NFINST_root .ni-bar.show{display:block}
-#NFINST_root .ni-bar i{display:block;height:6px;border-radius:4px;width:0;background:linear-gradient(90deg,var(--ni-acc),var(--ni-acc2));transition:width .3s}
+#NFINST_root .ni-prog{margin-top:10px;display:none}
+#NFINST_root .ni-prog.show{display:block}
+#NFINST_root .ni-prog-h{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:11px;color:var(--ni-sub);margin-bottom:5px}
+#NFINST_root .ni-prog-h b{font-weight:600;color:#cfe0ff;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#NFINST_root .ni-prog-h .p{flex:0 0 auto;font-variant-numeric:tabular-nums;font-weight:700;color:#7fe9e0}
+#NFINST_root .ni-bar{height:7px;border-radius:5px;background:rgba(127,127,127,.2);overflow:hidden}
+#NFINST_root .ni-bar i{display:block;height:7px;border-radius:5px;width:0;background:linear-gradient(90deg,var(--ni-acc),var(--ni-acc2));transition:width .35s ease;box-shadow:0 0 8px rgba(46,230,214,.4)}
+#NFINST_root .ni-prog.ok .ni-prog-h .p{color:#7ef0c0}
+#NFINST_root .ni-prog.ok .ni-bar i{background:linear-gradient(90deg,var(--ni-ok),var(--ni-acc2));box-shadow:none}
+#NFINST_root .ni-prog.bad .ni-prog-h .p{color:#ff9a9a}
+#NFINST_root .ni-prog.bad .ni-bar i{background:linear-gradient(90deg,#ff8a8a,var(--ni-bad));box-shadow:none}
+#NFINST_root .ni-steps{margin-top:5px;display:flex;gap:4px;font-size:9.5px;color:#7b8da4}
+#NFINST_root .ni-steps span{flex:1 1 0;text-align:center;padding:2px 0;border-radius:5px;background:rgba(126,178,255,.05);border:1px solid rgba(126,178,255,.10)}
+#NFINST_root .ni-steps span.on{color:#04121c;font-weight:700;background:linear-gradient(135deg,var(--ni-acc),var(--ni-acc2));border-color:transparent}
+#NFINST_root .ni-steps span.done{color:#8fe8c4;background:rgba(52,209,122,.10);border-color:rgba(52,209,122,.28)}
 #NFINST_root .ni-note{margin-top:10px;padding:9px 10px 8px;border-radius:10px;background:rgba(79,140,255,.08);border:1px solid var(--ni-line);font-size:11px;line-height:1.5;color:var(--ni-sub)}
 #NFINST_root .ni-note-t{display:flex;align-items:center;gap:5px;font-weight:700;color:#cfe0ff;margin-bottom:6px;font-size:11px}
 #NFINST_root .ni-note-t::before{content:"";width:3px;height:11px;border-radius:2px;background:linear-gradient(180deg,var(--ni-acc),var(--ni-acc2))}
@@ -128,7 +140,16 @@
         return String(d.content == null ? '' : d.content)
     }
     let busy = false, phase = '', msgCls = '', localVer = '', remoteVer = ''
+    let progPct = 0, progStage = '', progState = '', progStep = 0, progActive = false
     const $ = s => document.querySelector(s)
+    const fmtMB = n => (Number(n) / 1048576).toFixed(1) + ' MB'
+    const setProg = (pct, stage, step, state) => {
+        if (pct != null) progPct = Math.max(0, Math.min(100, Math.round(pct)))
+        if (stage != null) progStage = stage
+        if (step != null) progStep = step
+        if (state != null) progState = state
+        paint()
+    }
     const H = `
 <div id="NFINST_root">
   <div class="ni-card">
@@ -145,12 +166,13 @@
       <div class="ni-note-t">更新说明</div>
       <div class="ni-note-c">
         <div class="ni-log">
-          <div class="ni-log-i top"><span class="v">v0.4.7.6</span><span class="d">游戏加速网关自动取默认网关；充电限流单行显示</span></div>
+          <div class="ni-log-i top"><span class="v">v0.4.7.7</span><span class="d">通知栏数据开关可点；一键安装新增进度条</span></div>
+          <div class="ni-log-i"><span class="v">v0.4.7.6</span><span class="d">游戏加速网关自动取默认网关；充电限流单行显示</span></div>
           <div class="ni-log-i"><span class="v">v0.4.7.5</span><span class="d">修复充电上限仍充满；设置页恢复售后群</span></div>
-          <div class="ni-log-i"><span class="v">v0.4.7.4</span><span class="d">游戏加速内置规则路由；屏幕可改网关与规则组</span></div>
           <div class="ni-more" id="ni_more">
             <div class="ni-more-t" id="ni_more_t"><span class="lbl"><span id="ni_more_x">更早版本</span><span class="ar"></span></span></div>
             <div class="ni-more-b">
+              <div class="ni-log-i old"><span class="v">v0.4.7.4</span><span class="d">游戏加速内置规则路由；屏幕可改网关与规则组</span></div>
               <div class="ni-log-i old"><span class="v">v0.4.7.3</span><span class="d">中继断网不回落开关；充电/中继不休眠断网</span></div>
               <div class="ni-log-i old"><span class="v">v0.4.7.2</span><span class="d">修复「检查更新」拿不到最新版本</span></div>
               <div class="ni-log-i old"><span class="v">v0.4.7.1</span><span class="d">亮屏点击更跟手；周期刷新改为按时间</span></div>
@@ -178,7 +200,11 @@
       <input type="file" id="ni_file" accept=".tar.gz,.nfenc,application/gzip,application/octet-stream" style="display:none">
     </div>
     <div class="ni-loc-tip">无网络时：点「本地安装包」，选择本机的 .nfenc 或 .tar.gz 直接安装</div>
-    <div class="ni-bar" id="ni_bar"><i id="ni_bari"></i></div>
+    <div class="ni-prog" id="ni_prog">
+      <div class="ni-prog-h"><b id="ni_stage">准备中…</b><span class="p" id="ni_pct">0%</span></div>
+      <div class="ni-bar"><i id="ni_bari"></i></div>
+      <div class="ni-steps" id="ni_steps"><span>下载</span><span>校验</span><span>安装</span><span>完成</span></div>
+    </div>
     <div class="ni-msg" id="ni_msg"></div>
   </div>
 </div>`
@@ -191,7 +217,14 @@
         const go = $('#ni_go'); if (go) go.disabled = busy
         const ck = $('#ni_chk'); if (ck) ck.disabled = busy
         const lc = $('#ni_loc'); if (lc) lc.disabled = busy
-        const bar = $('#ni_bar'); if (bar) bar.className = 'ni-bar' + (busy ? ' show' : '')
+        const pr = $('#ni_prog'); if (pr) pr.className = 'ni-prog' + (progActive || progState ? ' show' : '') + (progState ? ' ' + progState : '')
+        const bi = $('#ni_bari'); if (bi) bi.style.width = progPct + '%'
+        const st = $('#ni_stage'); if (st) st.textContent = progStage || phase
+        const pc = $('#ni_pct'); if (pc) pc.textContent = progPct + '%'
+        const sp = $('#ni_steps'); if (sp) {
+            const ch = sp.children
+            for (let i = 0; i < ch.length; i++) ch[i].className = i + 1 < progStep ? 'done' : (i + 1 === progStep ? 'on' : '')
+        }
     }
     async function probe() {
         try {
@@ -201,7 +234,7 @@
     }
     async function check() {
         if (busy) return
-        busy = true; phase = '正在检查远端版本…'; msgCls = ''; paint()
+        busy = true; phase = '正在检查远端版本…'; msgCls = ''; progActive = false; progState = ''; progPct = 0; progStage = ''; progStep = 0; paint()
         try {
             // 多源汇总取最高：各源缓存节奏不同（jsDelivr 的 @main 分支缓存最长 12h），
             // 只认第一个成功的源会在它滞后时把「远端版本」显示成旧号。
@@ -226,8 +259,17 @@
         }
         busy = false; paint()
     }
+    // install.sh 的阶段标记 → 安装段（66%→95%）进度
+    const STAGE_MARKS = [
+        [/PANEL-TARGET|PANEL-DB/, 70, '正在注入后台面板…'],
+        [/NFPLUG-INSTALL|NFPLUG-OK|NFPLUG-FILE/, 76, '正在更新一键安装插件…'],
+        [/PKG-BINARY-OK|BACKUP-OK|KEEP-BINARY|SCREEN-OK/, 84, '正在安装屏幕程序…'],
+        [/TOOLS-OK|RCLOCAL-OK|GAMEACC|CPU-SCHED/, 89, '正在安装工具与配置…'],
+        [/PANEL-OK|NETOPT-OK|SCREENUPD-RESTART|OWRTTAP-START/, 94, '正在收尾并重启服务…']
+    ]
     async function runStage() {
-        phase = '正在安装（服务会重启一次，属正常）…'; paint()
+        phase = '正在安装（服务会重启一次，属正常）…'
+        setProg(66, '安装套件并重启服务', 3, '')
         await sh(`rm -rf /tmp/nfinst/run; mkdir -p /tmp/nfinst/run; : > /tmp/nfinst/run/install.log; cd /tmp/nfinst/stage && nohup sh install.sh --update > /tmp/nfinst/run/install.log 2>&1 </dev/null & echo STARTED`, 30000)
         const t0 = Date.now()
         let log = ''
@@ -237,22 +279,33 @@
                 log = String(await sh(`cat /tmp/nfinst/run/install.log 2>/dev/null | tail -c 4000; echo; cat ${DEV}/.nf-install-result 2>/dev/null`, 15000) || '')
             } catch (e) {
                 if (Date.now() - t0 > 420000) break
-                phase = '服务正在重启，等待恢复…'; paint(); continue
+                phase = '服务正在重启，等待恢复…'
+                setProg(progPct, '等待服务恢复', 3)
+                continue
             }
             if (/INSTALL-OK|INSTALL-WARN|FATAL:/.test(log)) break
-            phase = `安装中…已等待 ${Math.round((Date.now() - t0) / 1000)} 秒`; paint()
+            const sec = Math.round((Date.now() - t0) / 1000)
+            let pct = 66 + Math.min(27, sec / 6)
+            let desc = '正在安装'
+            for (const [re, mp, txt] of STAGE_MARKS) if (re.test(log)) { pct = Math.max(pct, mp); desc = txt }
+            phase = `${desc}…已等待 ${sec} 秒`
+            setProg(Math.min(95, pct), desc.replace(/^正在/, '').replace(/…$/, ''), 3)
             if (Date.now() - t0 > 420000) break
         }
         await probe()
         if (/INSTALL-OK/.test(log)) {
             phase = '安装完成：' + (localVer || remoteVer || '新版本'); msgCls = 'ok'
+            setProg(100, '安装完成，已生效', 5, 'ok')
             if (typeof toast === 'function') toast('新面孔安装完成', 'green')
         } else if (/INSTALL-WARN/.test(log) || /^WARN:/m.test(log)) {
             phase = '安装完成（屏幕程序需重启后生效）：' + (localVer || remoteVer || '新版本'); msgCls = 'warn'
+            setProg(100, '安装完成，屏幕需重启生效', 5, 'ok')
         } else if (/FATAL:/.test(log)) {
             const mf = /FATAL:\s*(.+)/.exec(log)
+            setProg(null, '安装失败', null, 'bad')
             throw new Error('安装失败：' + (mf ? mf[1] : '未知原因'))
         } else {
+            setProg(null, '安装超时', null, 'bad')
             throw new Error('安装超时，请稍后查看状态')
         }
     }
@@ -275,7 +328,9 @@
         if (busy || !file) return
         if (!/\.(tar\.gz|nfenc)$/i.test(file.name)) { phase = '请选择 .tar.gz 或 .nfenc 安装包'; msgCls = 'bad'; paint(); return }
         if (file.size < 100000) { phase = '安装包过小（' + Math.round(file.size / 1024) + ' KB），可能不完整'; msgCls = 'bad'; paint(); return }
-        busy = true; phase = '正在读取本地安装包…'; msgCls = ''; paint()
+        busy = true; phase = '正在读取本地安装包…'; msgCls = ''
+        progState = ''; progActive = true; progStep = 0
+        setProg(3, '读取本地安装包', 1, '')
         try {
             const b64 = await new Promise((res, rej) => {
                 const r = new FileReader()
@@ -286,14 +341,15 @@
             if (!b64) throw new Error('本地文件内容为空')
             await sh('rm -rf /tmp/nfinst && mkdir -p /tmp/nfinst', 15000)
             const CHUNK = 50000
-            let lastPct = -1
+            setProg(10, '上传本地安装包', 1)
             for (let o = 0; o < b64.length; o += CHUNK) {
                 const part = b64.slice(o, o + CHUNK)
                 await sh(`printf '%s' '${part}' | base64 -d >> /tmp/nfinst/pkg.tar.gz || exit 1; echo OK`, 60000)
                 const pct = Math.min(100, Math.round((o + CHUNK) * 100 / b64.length))
-                if (pct - lastPct >= 5) { lastPct = pct; phase = '正在上传本地包… ' + pct + '%'; paint() }
+                phase = '正在上传本地包… ' + pct + '%'
+                setProg(10 + Math.round(pct * 45 / 100), '上传本地安装包', 1)
             }
-            phase = '正在解密并校验安装包…'; paint()
+            phase = '正在解密并校验安装包…'; setProg(58, '解密并校验安装包', 2)
             let chk = ''
             try {
                 chk = String(await sh(LOCAL_CHECK, 180000) || '')
@@ -305,38 +361,70 @@
                 const m = /rc=(\d+)/.exec(chk)
                 const code = m ? +m[1] : 0
                 const why = { 1: '安装包过小或为空', 2: 'gzip 校验失败（包损坏）', 3: 'tar 解包失败', 4: '包不完整（缺 install.sh 或 plugin/）', 5: 'SHA256SUMS 校验失败（内容被改动）', 6: '加密包无法解开（口令不匹配或包损坏）' }[code]
+                setProg(null, '校验失败', null, 'bad')
                 throw new Error('校验失败：' + (why || String(chk).replace(/\s+/g, ' ').slice(0, 80) || '未知原因'))
             }
             await runStage()
         } catch (e) {
             phase = e.message || '本地安装失败'; msgCls = 'bad'
+            if (!progState) setProg(null, phase, null, 'bad')
             if (typeof toast === 'function') toast(phase, 'red')
         }
         busy = false; paint()
     }
+    // 后台 curl + 轮询文件大小，实时反映下载百分比（不阻塞 UI）
+    const dlCmd = u => `rm -f /tmp/nfinst/pkg.tar.gz /tmp/nfinst/dl.rc /tmp/nfinst/dl.len; ` +
+        `(curl -skIL --connect-timeout 8 --max-time 20 '${u}' | grep -i '^content-length:' | tail -1 | tr -dc '0-9' > /tmp/nfinst/dl.len) >/dev/null 2>&1; ` +
+        `nohup sh -c "curl -fkL --connect-timeout 10 --max-time 240 -o /tmp/nfinst/pkg.tar.gz '${u}' 2>/tmp/nfinst/dl.err; echo \\$? > /tmp/nfinst/dl.rc" >/dev/null 2>&1 </dev/null & echo STARTED`
+    const dlStat = async () => {
+        const out = String(await sh(`echo "SIZE=$(stat -c %s /tmp/nfinst/pkg.tar.gz 2>/dev/null || echo 0) LEN=$(cat /tmp/nfinst/dl.len 2>/dev/null || echo 0) RC=$(cat /tmp/nfinst/dl.rc 2>/dev/null || echo -)"`, 15000) || '')
+        const g = k => { const m = new RegExp(k + '=(\\S+)').exec(out); return m ? m[1] : '' }
+        return { size: Number(g('SIZE')) || 0, len: Number(g('LEN')) || 0, rc: g('RC') || '-' }
+    }
     async function install() {
         if (busy) return
-        busy = true; phase = '正在下载公开安装包…'; msgCls = ''; paint()
+        busy = true; phase = '正在下载公开安装包…'; msgCls = ''
+        progState = ''; progActive = true; progStep = 0
+        setProg(2, '连接公开源', 1, '')
         try {
             await sh('rm -rf /tmp/nfinst && mkdir -p /tmp/nfinst', 15000)
             let ok = ''
             let last = ''
             for (const u of ARCHIVE_URLS) {
                 try {
-                    const out = String(await sh(`curl -fkL --connect-timeout 10 --max-time 240 -o /tmp/nfinst/pkg.tar.gz '${u}' 2>/tmp/nfinst/dl.err; echo RC=$?; stat -c %s /tmp/nfinst/pkg.tar.gz 2>/dev/null`, 960000) || '')
-                    const m = /RC=(\d+)/.exec(out)
-                    if (m && m[1] === '0') { ok = u; break }
-                    last = (m ? 'curl rc=' + m[1] : '下载失败') + ' ' + out.slice(0, 80)
+                    await sh(dlCmd(u), 30000)
+                    const t0 = Date.now()
+                    let st = { size: 0, len: 0, rc: '-' }
+                    for (;;) {
+                        await new Promise(r => setTimeout(r, 1200))
+                        try { st = await dlStat() } catch (e) {
+                            if (Date.now() - t0 > 260000) break
+                            continue
+                        }
+                        const pct = st.len > 100000
+                            ? Math.min(55, Math.round(st.size * 55 / st.len))
+                            : Math.min(52, Math.round(2 + (Date.now() - t0) / 1500))
+                        const txt = st.rc !== '-' ? '下载结束，正在校验…'
+                            : (st.len > 100000 ? `正在下载… ${fmtMB(st.size)} / ${fmtMB(st.len)}` : `正在下载… 已收 ${fmtMB(st.size)}`)
+                        phase = txt; setProg(pct, '下载公开安装包', 1)
+                        if (st.rc !== '-') break
+                        if (Date.now() - t0 > 260000) break
+                    }
+                    if (st.rc === '0' && st.size > 100000) { ok = u; break }
+                    last = 'curl rc=' + st.rc + ' size=' + st.size
+                    await sh('rm -f /tmp/nfinst/pkg.tar.gz /tmp/nfinst/dl.rc /tmp/nfinst/dl.len', 15000)
                 } catch (e) { last = e.message || String(e) }
             }
             if (!ok) throw new Error('安装包下载失败' + (last ? '：' + last : ''))
-            phase = '正在解包校验…'; paint()
+            phase = '正在解包校验…'; setProg(58, '解包校验安装包', 2)
             const chk = String(await sh(`gzip -t /tmp/nfinst/pkg.tar.gz || echo rc=gz; rm -rf /tmp/nfinst/stage; mkdir -p /tmp/nfinst/stage; tar -xzf /tmp/nfinst/pkg.tar.gz -C /tmp/nfinst/stage || echo rc=tar; T=$(ls /tmp/nfinst/stage 2>/dev/null | head -1); [ -d "/tmp/nfinst/stage/$T" ] && { mv /tmp/nfinst/stage/$T/* /tmp/nfinst/stage/ 2>/dev/null; rmdir /tmp/nfinst/stage/$T 2>/dev/null; }; [ -f /tmp/nfinst/stage/install.sh ] && [ -d /tmp/nfinst/stage/plugin ] && { if [ -f /tmp/nfinst/stage/SHA256SUMS ]; then ( cd /tmp/nfinst/stage && sha256sum -c SHA256SUMS >/dev/null 2>&1 ) && echo STAGE-OK || echo rc=sha; else echo STAGE-OK; fi; } || echo rc=st`, 120000) || '')
             if (/rc=sha/.test(chk)) throw new Error('安装包内容校验失败（SHA256SUMS 不匹配）')
             if (!/STAGE-OK/.test(chk)) throw new Error('安装包解包失败：' + String(chk).replace(/\s+/g, ' ').slice(0, 80))
+            setProg(63, '解包校验安装包', 2)
             await runStage()
         } catch (e) {
             phase = e.message || '安装失败'; msgCls = 'bad'
+            if (!progState) setProg(null, phase, null, 'bad')
             if (typeof toast === 'function') toast(phase, 'red')
         }
         busy = false; paint()

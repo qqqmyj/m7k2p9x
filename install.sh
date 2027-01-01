@@ -341,7 +341,7 @@ fi
 # 版本号优先取包根 VERSION（整包安装不会再因安装器写死而回退旧号），
 # 仅从源码包运行（SELF_INSTALLED=0）时读取；设备自装器运行则用兜底值，
 # 避免把设备上 $D/VERSION 的旧号当成本次安装版本。
-VER=v0.4.7.6
+VER=v0.4.7.7
 if [ "$SELF_INSTALLED" = "0" ] && [ -f "$SRC/VERSION" ]; then
     _pv=$(head -n1 "$SRC/VERSION" 2>/dev/null | tr -d ' \r\n\t')
     case "$_pv" in v[0-9]*) VER="$_pv" ;; esac
@@ -912,7 +912,7 @@ AWKEOF
                 # 改用「版本签名」当标记：签名只写在 v-nbar.css 开头，随每次改版
                 # 递增，旧机不带签名 → 必然重铺一次；铺之前先剥掉旧的 NF-NBAR 段，
                 # 不会出现两份定义叠加。
-                v-nbar.css)  _mk='NF-NBAR-CSS v0.3.8.40' ;;
+                v-nbar.css)  _mk='NF-NBAR-CSS v0.4.7.7' ;;
                 # 【v0.3.8.45】网络页 NFX 版式段：用版本签名当标记。
                 # 不能拿 '.nfxdring' 当标记——设备 style.css 里若已有一段旧 NFX
                 # （或部分缺失但残留某个类），grep 命中就会整份跳过。
