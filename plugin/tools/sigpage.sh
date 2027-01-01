@@ -25,11 +25,20 @@ jval() { # $1=json $2=key -> 首个非空标量值
         | grep -v '^$' | head -1
 }
 
-jfirst() { # 依次尝试多个候选字段名
+jvalid() { # 排除空 / 0 / -- / null 等无效占位
+    _v="$1"
+    [ -n "$_v" ] || return 1
+    case "$_v" in
+        0|0.0|0.00|--|null|none|N/A|n/a) return 1 ;;
+    esac
+    return 0
+}
+
+jfirst() { # 依次尝试多个候选字段名，跳过 0 / -- 等无效占位
     _j="$1"; shift
     for _k in "$@"; do
         _v="$(jval "$_j" "$_k")"
-        [ -n "$_v" ] && { printf '%s' "$_v"; return 0; }
+        if jvalid "$_v"; then printf '%s' "$_v"; return 0; fi
     done
     return 1
 }
@@ -68,7 +77,7 @@ if [ "$MODE" = 5g ]; then
     T_NEW="$T_5G"; Q_NEW="$Q_5G"; A_NEW="$A_5G"
 else
     T_NEW='4G信号'
-    RSRQ="$(jfirst "$JSON" lte_rsrq radio_lte_rsrq)"
+    RSRQ="$(jfirst "$JSON" radio_lte_rsrq lte_rsrq)"
     if printf '%s' "$RSRQ" | grep -Eq '^-[0-9]+(\.[0-9]+)?$' \
        && [ "$(printf '%s' "$RSRQ" | awk '{print ($1>=-30 && $1<=-1)?1:0}')" = 1 ]; then
         PW="$(printf '%s' "$RSRQ" | awk '{w=int(($1+25)*4); print (w<0?0:(w>100?100:w))}')"
