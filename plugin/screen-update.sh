@@ -250,7 +250,7 @@ WORK=/tmp/nfupd
 # 公开源（无需授权码）：GitHub 仓库源码归档 + jsDelivr 版本文件
 NF_GH_OWNER_REPO="qqqmyj/m7k2p9x"
 NF_GH_BRANCH="main"
-NF_VERSION_URLS="https://fastly.jsdelivr.net/gh/${NF_GH_OWNER_REPO}@${NF_GH_BRANCH}/VERSION https://cdn.jsdelivr.net/gh/${NF_GH_OWNER_REPO}@${NF_GH_BRANCH}/VERSION https://raw.githubusercontent.com/${NF_GH_OWNER_REPO}/${NF_GH_BRANCH}/VERSION"
+NF_VERSION_URLS="https://cdn.jsdelivr.net/gh/${NF_GH_OWNER_REPO}@${NF_GH_BRANCH}/VERSION https://raw.githubusercontent.com/${NF_GH_OWNER_REPO}/${NF_GH_BRANCH}/VERSION https://fastly.jsdelivr.net/gh/${NF_GH_OWNER_REPO}@${NF_GH_BRANCH}/VERSION"
 NF_ARCHIVE_URLS="https://codeload.github.com/${NF_GH_OWNER_REPO}/tar.gz/refs/heads/${NF_GH_BRANCH} https://gh-proxy.com/https://github.com/${NF_GH_OWNER_REPO}/archive/refs/heads/${NF_GH_BRANCH}.tar.gz https://cdn.gh-proxy.com/https://github.com/${NF_GH_OWNER_REPO}/archive/refs/heads/${NF_GH_BRANCH}.tar.gz"
 SRC_LIST="${NFUPD_SRC:-http://192.168.0.1:8898}"
 NF_PKG_FALLBACK_PASS="${NF_PKG_FALLBACK_PASS:-UaL0xT5X3guUNekWqvRhU7OQ0rVB}"
@@ -258,11 +258,12 @@ NF_PKG_FALLBACK_PASS="${NF_PKG_FALLBACK_PASS:-UaL0xT5X3guUNekWqvRhU7OQ0rVB}"
 say() { echo "[$(date '+%F %T')] $*" >> "$PLOG" 2>/dev/null; }
 
 # ── 状态存盘：供页面显示 / 防止重启后丢进度 ─────────────────────────────
-st_set() {   # $1=阶段 $2=文案
-    printf '%s\n%s\n' "$1" "$2" > "$ST.$$" 2>/dev/null && mv -f "$ST.$$" "$ST" 2>/dev/null
+st_set() {   # $1=阶段 $2=文案 $3=百分比(可空，老调用兼容)
+    printf '%s\n%s\n%s\n' "$1" "$2" "${3:-}" > "$ST.$$" 2>/dev/null && mv -f "$ST.$$" "$ST" 2>/dev/null
 }
 st_phase() { sed -n '1p' "$ST" 2>/dev/null; }
 st_msg()   { sed -n '2p' "$ST" 2>/dev/null; }
+st_pct()   { sed -n '3p' "$ST" 2>/dev/null | tr -dc '0-9'; }
 st_busy() {
     case "$(st_phase)" in
         dl|verify|install) return 0 ;;
@@ -284,58 +285,80 @@ bake() {
     if [ -n "${_rmt_v:-}" ] && ver_newer "$_rmt_v" "${_cur_v:-}"; then _last="$_rmt_v"; fi
     [ -n "${_last:-}" ] || _last="--"
     _tmp="$PAGE.nfupd.$$"
-    # 【v0.3.8.53】恢复出厂「二次确认」窗口判定：交给 shell 算，awk 里没有 systime()
+    _card="/tmp/nfupd.card.$$"
+    # 【v0.4.7.8】恢复出厂「二次确认」窗口判定：交给 shell 算，awk 里没有 systime()
     _frarm=0
     if [ -f "$FR_FLAG" ]; then
         _ft=$(cat "$FR_FLAG" 2>/dev/null)
         case "${_ft:-}" in ''|*[!0-9]*) _ft=0 ;; esac
         if [ "$_ft" -gt 0 ] && [ $(( $(date +%s) - _ft )) -le 30 ]; then _frarm=1; fi
     fi
-    # 整块重写「NFUPD-BEGIN … NFUPD-END」之间的卡片。
+    # 仅在下载 / 校验 / 安装阶段显示进度条（百分比来自状态文件第 3 行）。
+    # 用内联 style 而非改 style.css：安装器对 v-nfupd.css 是「缺 .nfuprow 才追加」，
+    # 老设备不会重铺 CSS；进度条跟着 bake() 烙进 sys.html，升级脚本即生效。
+    _ph=$(st_phase)
+    _prog=''
+    case "$_ph" in
+        dl|verify|install)
+            _pv=$(st_pct)
+            case "$_pv" in ''|*[!0-9]*) _pv=0 ;; esac
+            [ "$_pv" -le 100 ] 2>/dev/null || _pv=0
+            case "$_ph" in
+                dl)      _plbl='下载安装包' ;;
+                verify)  _plbl='解包校验安装包' ;;
+                install) _plbl='安装套件（服务将重启）' ;;
+            esac
+            _prog='    <div class="nfupprog" id="nfupprog" style="margin:3px 0 0;overflow:hidden;">'
+            _prog="$_prog<div style=\"overflow:hidden;font-size:9px;line-height:12px;\">"
+            _prog="$_prog<span style=\"float:left;\">$_plbl</span>"
+            _prog="$_prog<span style=\"float:right;font-weight:bold;\">${_pv}%</span>"
+            _prog="$_prog</div>"
+            _prog="$_prog<div style=\"margin-top:2px;height:5px;border-radius:3px;background:rgba(127,127,127,.25);overflow:hidden;\">"
+            _prog="$_prog<div style=\"height:5px;width:${_pv}%;background:#2cc7b8;border-radius:3px;\"></div>"
+            _prog="$_prog</div></div>"
+            ;;
+    esac
+    # 整块重建「NFUPD-BEGIN … NFUPD-END」之间的卡片。
     # 不能用「按行替换内联标记」那套：标记与 HTML 同行时会把该行其余内容吃掉，
     # 真机上实测直接把「最新」行和两个按钮吞掉（页面只剩「当前」）。整块重建最稳。
-    awk -v msg="$_msg" -v last="$_last" -v frarm="$_frarm" '
-        /<!--NFUPD-BEGIN-->/ {
-            inblk=1
-            print "  <!--NFUPD-BEGIN-->"
-            print "  <div class=\"card abup\" id=\"nfupcard\">"
-            print "    <div class=\"k abt\">屏幕更新</div>"
-            print "    <div class=\"nfuprow\"><span class=\"k\">当前</span><span class=\"v n\" id=\"nfupnow\">{{ABDEVUI}}</span></div>"
-            print "    <div class=\"nfuprow\"><span class=\"k\">最新</span><span class=\"v n\" id=\"nfuplast\">" last "</span></div>"
-            print "    <div class=\"nfupmsg\" id=\"nfupmsg\">" msg "</div>"
-            print "    <div class=\"nfupbtns\">"
-            print "      <a href=\"act:nfup:go\" class=\"bsbtn abupd\" id=\"nfupgo\">一键更新</a>"
-            print "      <a href=\"act:nfup:local\" class=\"bsbtn abupd ghost\" id=\"nfuplc\">本机更新</a>"
-            print "    </div>"
-            print "  </div>"
-            next
-        }
-        /<!--NFUPD-END-->/ {
-            inblk=0
-            print "  <!--NFUPD-END-->"
-            next
-        }
+    {
+        printf '%s\n' '  <!--NFUPD-BEGIN-->'
+        printf '%s\n' '  <div class="card abup" id="nfupcard">'
+        printf '%s\n' '    <div class="k abt">屏幕更新</div>'
+        printf '%s\n' '    <div class="nfuprow"><span class="k">当前</span><span class="v n" id="nfupnow">{{ABDEVUI}}</span></div>'
+        printf '    <div class="nfuprow"><span class="k">最新</span><span class="v n" id="nfuplast">%s</span></div>\n' "$_last"
+        printf '    <div class="nfupmsg" id="nfupmsg">%s</div>\n' "$_msg"
+        [ -n "$_prog" ] && printf '%s\n' "$_prog"
+        printf '%s\n' '    <div class="nfupbtns">'
+        printf '%s\n' '      <a href="act:nfup:go" class="bsbtn abupd" id="nfupgo">一键更新</a>'
+        printf '%s\n' '      <a href="act:nfup:local" class="bsbtn abupd ghost" id="nfuplc">本机更新</a>'
+        printf '%s\n' '    </div>'
+        printf '%s\n' '  </div>'
+        printf '%s\n' '  <!--NFUPD-END-->'
         # 【v0.3.8.53】恢复出厂卡片：独立标记块，同样整块重写（保证全页只有一份）。
         # 若正处于「二次确认」窗口就不重写，否则每 20 秒的 bake 会把「再点一次」
         # 的提示冲回默认文案，用户永远点不成。
-        /<!--NFFR-BEGIN-->/ {
-            inblk=1
-            print "  <!--NFFR-BEGIN-->"
-            if (frarm != 1) {
-                print "  <div class=\"card abfr\" id=\"nffrcard\">"
-                print "    <div class=\"k abt\">恢复出厂设置</div>"
-                print "    <div class=\"abfrtip\">清除全部设置与已安装的软件，设备将重启。此操作不可撤销，请提前备份。</div>"
-                print "    <div class=\"nfupbtns\">"
-                print "      <a href=\"act:nfreset:confirm\" class=\"bsbtn abfrc\" id=\"nffrgo\">恢复出厂设置</a>"
-                print "    </div>"
-                print "    <div class=\"nfupmsg\" id=\"nffrmsg\">点上方按钮进入二次确认</div>"
-                print "  </div>"
-            }
-            next
-        }
-        /<!--NFFR-END-->/ { inblk=0; print "  <!--NFFR-END-->"; next }
+        printf '%s\n' '  <!--NFFR-BEGIN-->'
+        if [ "$_frarm" != 1 ]; then
+            printf '%s\n' '  <div class="card abfr" id="nffrcard">'
+            printf '%s\n' '    <div class="k abt">恢复出厂设置</div>'
+            printf '%s\n' '    <div class="abfrtip">清除全部设置与已安装的软件，设备将重启。此操作不可撤销，请提前备份。</div>'
+            printf '%s\n' '    <div class="nfupbtns">'
+            printf '%s\n' '      <a href="act:nfreset:confirm" class="bsbtn abfrc" id="nffrgo">恢复出厂设置</a>'
+            printf '%s\n' '    </div>'
+            printf '%s\n' '    <div class="nfupmsg" id="nffrmsg">点上方按钮进入二次确认</div>'
+            printf '%s\n' '  </div>'
+        fi
+        printf '%s\n' '  <!--NFFR-END-->'
+    } > "$_card"
+    awk -v card="$_card" '
+        /<!--NFUPD-BEGIN-->/ { inblk=1; while ((getline ln < card) > 0) print ln; close(card); next }
+        /<!--NFUPD-END-->/   { inblk=0; next }
+        /<!--NFFR-BEGIN-->/  { inblk=1; next }
+        /<!--NFFR-END-->/    { inblk=0; next }
         { if (!inblk) print }
     ' "$PAGE" > "$_tmp" 2>/dev/null
+    rm -f "$_card" 2>/dev/null
     if [ -s "$_tmp" ]; then
         # 内容没变就不覆盖：保持页面 mtime，避免每 20 秒触发屏幕重载页面而卡一下
         if cmp -s "$_tmp" "$PAGE" 2>/dev/null; then
@@ -436,6 +459,7 @@ pkg_check() {   # $1=解包后的目录
         fi
         say "pkg_check: 无屏幕程序（增量包形态），跳过二进制校验"
     fi
+    st_set verify "正在校验安装包内容…" 72; bake
     if [ -f "$_d/SHA256SUMS" ]; then
         ( cd "$_d" && sha256sum -c SHA256SUMS >/dev/null 2>&1 ) || {
             st_set err "内容校验失败（SHA256SUMS 不匹配）"; return 1; }
@@ -470,12 +494,32 @@ pick_local() {
 
 do_install() {   # $1=解包后的目录
     _d="$1"
-    st_set install "正在安装…"
+    st_set install "正在安装…" 80
     bake
     say "install from $_d"
     _log=/tmp/nfupd-install.log
     : > "$_log"
+    # 后台盯 install.log 的里程碑，让屏幕在安装/服务重启期间也有真实进度
+    ( _it0=$(date +%s); _iq=80
+      while :; do
+          sleep 4
+          [ -f "$_log" ] || break
+          grep -q -e 'INSTALL-OK' -e 'INSTALL-WARN' -e 'FATAL' "$_log" 2>/dev/null && break
+          _np=80
+          grep -q -e 'PANEL-TARGET' -e 'PANEL-DB' "$_log" 2>/dev/null && _np=84
+          grep -q -e 'NFPLUG-INSTALL' -e 'NFPLUG-OK' "$_log" 2>/dev/null && _np=88
+          grep -q -e 'PKG-BINARY-OK' -e 'BACKUP-OK' -e 'KEEP-BINARY' -e 'SCREEN-OK' "$_log" 2>/dev/null && _np=92
+          grep -q -e 'TOOLS-OK' -e 'RCLOCAL-OK' -e 'PANEL-OK' -e 'NETOPT-OK' "$_log" 2>/dev/null && _np=96
+          [ $(( $(date +%s) - _it0 )) -ge 180 ] && [ "$_np" -lt 97 ] && _np=97
+          if [ "$_np" -gt "$_iq" ]; then
+              st_set install "正在安装… 已等待 $(( $(date +%s) - _it0 )) 秒" "$_np"; bake
+              _iq=$_np
+          fi
+      done
+    ) >/dev/null 2>&1 </dev/null &
+    _ipid=$!
     ( cd "$_d" && sh install.sh --update > "$_log" 2>&1 )
+    kill "$_ipid" 2>/dev/null
     # 结论判定（无授权码版本）：
     #   · install.sh 出 INSTALL-OK       → 完全成功
     #   · INSTALL-WARN 或 WARN: 屏幕程序仍未运行 → 文件已装好，只差屏幕重启
@@ -508,37 +552,67 @@ dl_chunked() {   # $1=url $2=out $3=total(可空) $4=文案前缀(可空)
     _u=$1; _o=$2; _t=${3:-0}; _tag=${4:-正在下载}
     case "$_t" in ''|*[!0-9]*) _t=0 ;; esac
     if [ "$_t" -le 0 ]; then
-        _h=$(curl -skSLI -m 25 "$_u" 2>/dev/null | tr -d '\r' \
+        _h=$(curl -skSLI -m 20 "$_u" 2>/dev/null | tr -d '\r' \
              | awk 'tolower($1)=="content-length:"{print $2}' | tail -1)
         case "$_h" in ''|*[!0-9]*) _h=0 ;; esac
         _t=$_h
     fi
-    # 【v0.4.6.3 修复】codeload / gh-proxy 现用 chunked 传输，HEAD 不再返回
-    # Content-Length，且忽略 Range 直接回整包。拿不到长度时退化成整包直下
-    # （与在线安装插件同款），否则旧逻辑直接 return 2 会显示「已收 0 字节」。
+    # codeload / gh-proxy 现用 chunked 传输，HEAD 不返回 Content-Length，
+    # 且忽略 Range 直接回整包 —— 因此实际基本都走下面这条「未知总长」分支。
+    # 【v0.4.7.8 修复】以前这里是同步 curl -m 240 × 3 次：一次阻塞 4 分钟，
+    # 期间只烙一次「正在下载 x…」，屏幕上一直不动，买家以为卡死；三源轮完
+    # 最长 36 分钟。现改为后台 curl + 每 2 秒轮询已收字节，实时烙百分比与
+    # 已收 MB；单次超时降到 100 秒、每源最多 2 次，卡住可明确提示并换源。
     if [ "$_t" -le 0 ]; then
+        _ref=${NF_PKG_SIZE_REF:-14000000}
         _try=0
-        while [ "$_try" -lt 3 ]; do
+        while [ "$_try" -lt 2 ]; do
             _try=$((_try + 1))
-            rm -f "$_o"
-            curl -skSL --connect-timeout 10 -m 240 -o "$_o" "$_u" 2>/dev/null
+            rm -f "$_o" "$_o.rc"
+            st_set dl "$_tag… 连接源 ${_try}/2" 1; bake
+            ( curl -skSL --connect-timeout 10 -m 100 -o "$_o" "$_u" 2>/dev/null; echo $? > "$_o.rc" ) >/dev/null 2>&1 </dev/null &
+            _t0=$(date +%s); _lastbake=$_t0; _lastsz=0; _stall=0; _q=5
+            while :; do
+                sleep 2
+                _sz=$(stat -c %s "$_o" 2>/dev/null || echo 0)
+                case "$_sz" in ''|*[!0-9]*) _sz=0 ;; esac
+                _pct=$((_sz * 58 / _ref))
+                [ "$_pct" -gt 58 ] && _pct=58
+                [ "$_pct" -lt 1 ] && _pct=1
+                _mb=$((_sz / 1048576)).$(( (_sz % 1048576) * 10 / 1048576 ))
+                if [ "$_sz" -le "$_lastsz" ]; then _stall=$((_stall + 2)); else _stall=0; fi
+                _lastsz=$_sz
+                _warn=''
+                if [ "$_stall" -ge 30 ] && [ "$_sz" -lt 100000 ]; then
+                    _warn='（源响应慢，超时后自动换源）'
+                fi
+                _now=$(date +%s)
+                if [ "$_pct" -ge "$_q" ] || [ $((_now - _lastbake)) -ge 8 ] || [ -n "$_warn" ]; then
+                    st_set dl "$_tag… ${_pct}%（已收 ${_mb}MB）$_warn" "$_pct"; bake
+                    _q=$((_pct + 5)); _lastbake=$_now
+                fi
+                [ -f "$_o.rc" ] && break
+                [ $((_now - _t0)) -ge 105 ] && break
+            done
+            [ -f "$_o.rc" ] && _rc=$(cat "$_o.rc" 2>/dev/null) || _rc=28
             _sz=$(stat -c %s "$_o" 2>/dev/null || echo 0)
             case "$_sz" in ''|*[!0-9]*) _sz=0 ;; esac
-            if [ "$_sz" -gt 100000 ] && gzip -t "$_o" 2>/dev/null; then
-                st_set dl "$_tag 完成（$((_sz / 1048576)).$(( (_sz % 1048576) * 10 / 1048576 ))MB）"
-                bake
+            if [ "$_rc" = "0" ] && [ "$_sz" -gt 100000 ] && gzip -t "$_o" 2>/dev/null; then
+                st_set dl "$_tag 完成（$((_sz / 1048576)).$(( (_sz % 1048576) * 10 / 1048576 ))MB）" 60; bake
                 return 0
             fi
-            [ "$_try" -lt 3 ] && sleep 2
+            say "dl_chunked: try $_try rc=${_rc:-?} size=$_sz url=$_u"
+            rm -f "$_o" "$_o.rc"
+            [ "$_try" -lt 2 ] && sleep 1
         done
-        rm -f "$_o"
         return 7
     fi
+    # 已知总长：512KB 分段 Range 续传，每 10% 烙一次百分比
     _seg=524288
     _have=$(stat -c %s "$_o" 2>/dev/null || echo 0)
     case "$_have" in ''|*[!0-9]*) _have=0 ;; esac
     if [ "$_have" -gt "$_t" ]; then rm -f "$_o"; _have=0; fi
-    _q=25
+    _q=10
     while [ "$_have" -lt "$_t" ]; do
         _end=$((_have + _seg - 1))
         [ "$_end" -ge "$_t" ] && _end=$((_t - 1))
@@ -570,21 +644,22 @@ dl_chunked() {   # $1=url $2=out $3=total(可空) $4=文案前缀(可空)
         fi
         _have=$(stat -c %s "$_o" 2>/dev/null || echo 0)
         case "$_have" in ''|*[!0-9]*) _have=0 ;; esac
-        # 每过 25% 烙一次进度，屏幕上看得到在动（bake 本身较重，别每段都烙）
-        _pct=$((_have * 100 / _t))
-        if [ "$_pct" -ge "$_q" ] && [ "$_q" -le 75 ]; then
-            st_set dl "$_tag ${_pct}%（$((_have / 1048576)).$(( (_have % 1048576) * 10 / 1048576 ))MB / $((_t / 1048576))MB）"
+        _pct=$((_have * 58 / _t))
+        [ "$_pct" -gt 58 ] && _pct=58
+        if [ "$_pct" -ge "$_q" ]; then
+            st_set dl "$_tag ${_pct}%（$((_have / 1048576)).$(( (_have % 1048576) * 10 / 1048576 ))MB / $((_t / 1048576))MB）" "$_pct"
             bake
-            _q=$((_q + 25))
+            _q=$((_pct + 10))
         fi
     done
+    st_set dl "$_tag 完成（$((_t / 1048576))MB）" 60; bake
     return 0
 }
 
 online_update() {
     if st_busy; then say "busy"; return 0; fi
     rm -rf "$WORK"; mkdir -p "$WORK" || { st_set err "临时目录不可写"; bake; return 1; }
-    st_set dl "正在检查更新…"; bake
+    st_set dl "正在检查更新…" 2; bake
     # 1) 取远端版本号（公开源，无需授权）
     # 【多源汇总取最高】各源缓存节奏不同（jsDelivr 的 @main 分支缓存最长 12h），只认第一个
     # 成功的源会在它滞后时误报「已是最新」。这里每个源都查，取版本号最大的那个。
@@ -605,7 +680,7 @@ online_update() {
     if ! ver_newer "$_rv" "$_cur"; then
         st_set ok "已是最新版本（$_cur）"; bake; return 0
     fi
-    st_set dl "正在下载 $_rv…"; bake
+    st_set dl "正在下载 $_rv…" 3; bake
     rm -f "$WORK/pkg"
     # 2) 从公开归档地址下载（多源回退，分块续传）
     _dlrc=1
@@ -620,7 +695,7 @@ online_update() {
     if [ "$_sz" -lt 100000 ]; then
         st_set err "下载失败（已收 ${_sz} 字节），请检查网络后重试"; bake; return 1
     fi
-    st_set verify "正在解包…"; bake
+    st_set verify "正在解包…" 65; bake
     if ! unpack_pkg "$WORK/pkg" "$WORK/stage"; then
         st_set err "安装包无法解开（包损坏或格式不对）"; bake; return 1
     fi
@@ -639,7 +714,7 @@ local_update() {
         st_set err "本机下载目录里没有安装包（U60Pro-newface-*.tar.gz）"; bake; return 1
     fi
     say "pick local: $_f size=$(stat -c %s "$_f" 2>/dev/null || echo 0) mtime=$(date -r "$_f" '+%F %T' 2>/dev/null || echo -)"
-    st_set verify "正在解包 $(basename "$_f")…"; bake
+    st_set verify "正在解包 $(basename "$_f")…" 65; bake
     rm -rf "$WORK"; mkdir -p "$WORK"
     if ! unpack_pkg "$_f" "$WORK/stage"; then
         st_set err "安装包无法解开（包损坏或格式不对）"; bake; return 1

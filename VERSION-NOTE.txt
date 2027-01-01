@@ -1,3 +1,32 @@
+U60Pro新面孔 v0.4.7.8（屏幕更新进度条与下载链路修复；联通 4G 信号页自适应）
+
+小改动版本，基于 v0.4.7.7（其余功能与设置均不变）：
+- 【修复】「关于本机 → 屏幕更新」点「一键更新」长期停在「下载中」、看不到进度：
+  · 版本源顺序改为 cdn.jsdelivr → raw → fastly，避开 fastly @main 旧对象缓存
+    拖慢版本探测；
+  · dl_chunked() 后台 curl -skSL（连接 10s、单次 100s），每 2 秒轮询已收字节，
+    按 NF_PKG_SIZE_REF 估算 1%→58%（未知总长显示「已收 XMB」与换源提示），
+    下载成功 60%，每个源最多重试 2 次；
+  · do_install() 后台盯 /tmp/nfupd-install.log 里程碑推进 80→84→88→92→96→97%；
+  · bake() 在 dl / verify / install 阶段整块重写 NFUPD 与 NFFR 卡片，烙入约 19px
+    内联样式进度条（「下载安装包 / 解包校验安装包 / 安装套件（服务将重启）」+ 百分比），
+    内联 style 随升级脚本即刻生效，不依赖 CSS 重铺。
+- 【修复】联通卡驻留 4G LTE 时「网络」页误显「5G信号」与 RSRQ 0 dB、
+  ARFCN / PCI 0 · 0：
+  · 根因：03-signal.html 标题写死「5G信号」，RSRQ / ARFCN / PCI 取 5G NR 字段，
+    4G 下 NR 字段不存在被填成 0，而「频段 / 带宽」已正确切到 LTE（如 B3）；
+  · ui/03-signal.html 标题、RSRQ 行、ARFCN/PCI 行加 NFSIG-* 标记；新增
+    tools/sigpage.sh 读取 datad(9470)/state 的真实制式与 LTE 字段，由 guard.sh
+    每 10 秒调用一次：5G 恢复原始实时占位符，4G 标题改「4G信号」、优先显示
+    lte_rsrq 与 LTE 频点/PCI，无有效值时显示 --，不再把 0 当测量值；
+  · u60pro-devui 的 read_template_cached() 按 mtime 自动重读模板，cmp -s 保证
+    无变化不写文件，无需改二进制、无需重启屏幕。
+- 【打包】修改 plugin/screen-update.sh、plugin/ui/03-signal.html、
+  plugin/guard.sh、install.sh，新增 plugin/tools/sigpage.sh；
+  SHA256SUMS 由 158 项增至 159 项；
+  @plugin-ver 为 v0.4.7.8，更新说明默认最新 3 条（v0.4.7.8、v0.4.7.7、v0.4.7.6），
+  v0.4.7.5 及更早共 17 条收进「更早版本」折叠区。
+
 U60Pro新面孔 v0.4.7.7（修复通知栏数据开关确认卡点不到；一键在线安装新增进度条）
 
 小改动版本，基于 v0.4.7.6（其余功能与设置均不变）：

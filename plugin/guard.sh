@@ -362,6 +362,10 @@ while true; do
     n=$((n + 1))
     # U60Pro新面孔：无在线更新，不做 devupd tick
     charge_apply
+    # 【v0.4.7.8】网络页 4G/5G 制式自适应：联通卡驻留 4G 时按 datad 真实字段
+    # 维护 03-signal.html 的标题 / RSRQ / ARFCN·PCI 标记块，避免显示
+    # 「5G信号 + RSRQ 0 dB + 0 · 0」；无变化不写文件，开销可忽略。
+    [ -x "$D/tools/sigpage.sh" ] && sh "$D/tools/sigpage.sh" >/dev/null 2>&1 </dev/null
     # 【v0.3.9.5 DTAP】双击点亮屏幕守护：dtap 退出了就拉起来。
     # 【nodtap 禁用】$D/nodtap 存在时彻底不拉起，并清理可能残留的进程，
     # 使禁用在守护层也持久生效（重装/升级不复活）。

@@ -341,7 +341,7 @@ fi
 # 版本号优先取包根 VERSION（整包安装不会再因安装器写死而回退旧号），
 # 仅从源码包运行（SELF_INSTALLED=0）时读取；设备自装器运行则用兜底值，
 # 避免把设备上 $D/VERSION 的旧号当成本次安装版本。
-VER=v0.4.7.7
+VER=v0.4.7.8
 if [ "$SELF_INSTALLED" = "0" ] && [ -f "$SRC/VERSION" ]; then
     _pv=$(head -n1 "$SRC/VERSION" 2>/dev/null | tr -d ' \r\n\t')
     case "$_pv" in v[0-9]*) VER="$_pv" ;; esac
@@ -725,17 +725,30 @@ AWKEOF
 
     # (A) 网络页：底部四键右下角必须是「卡槽」（链 simslot.html）。
     #     v0.3.8.27 把它换成了「信令」（链 cell.html），切卡入口就此消失。
+    #     v0.4.7.8 的模板另带 <!--NFSIG-*> 标记，供 tools/sigpage.sh 按 4G/5G
+    #     制式动态改写标题与 RSRQ/ARFCN·PCI，下面这段一并覆盖生效。
     for _sg in "$SRC/plugin/ui/03-signal.html" "$SRC/ui/03-signal.html"; do
         [ -f "$_sg" ] || continue
         if grep -q 'act:sub:simslot.html' "$_sg" 2>/dev/null; then
             if ! cmp -s "$_sg" "$D/ui/03-signal.html" 2>/dev/null; then
                 [ -f "$D/ui/03-signal.html" ] && cp -f "$D/ui/03-signal.html" "$D/ui/03-signal.html.bak.presim" 2>/dev/null
                 cp -f "$_sg" "$D/ui/03-signal.html" 2>/dev/null \
-                    && say "SIMSIG-OK 网络页已同步为含「卡槽」入口的版本"
+                    && say "SIMSIG-OK 网络页已同步为含「卡槽」与 4G/5G 自适应的版本"
             fi
         fi
         break
     done
+    # (A2) 若设备模板被备份还原成无标记旧版，补回 NFSIG-* 标记（不覆盖已自适应版本）
+    if [ -f "$D/ui/03-signal.html" ] \
+       && ! grep -q '<!--NFSIG-T-->' "$D/ui/03-signal.html" 2>/dev/null; then
+        for _sg in "$SRC/plugin/ui/03-signal.html" "$SRC/ui/03-signal.html"; do
+            [ -f "$_sg" ] || continue
+            grep -q '<!--NFSIG-T-->' "$_sg" 2>/dev/null || continue
+            cp -f "$_sg" "$D/ui/03-signal.html" 2>/dev/null \
+                && say "SIGPAGE-OK 网络页已补齐 4G/5G 自适应标记"
+            break
+        done
+    fi
 
     # (B) start.sh 补卡槽监听自启钩子（不常驻就永远不会切卡）。
     for _st in "$SRC/plugin/start.sh" "$SRC/start.sh"; do
@@ -1755,9 +1768,11 @@ if [ "$PANEL_ONLY" = "1" ]; then
     #   若只在「设备上不存在」时铺放，改过的参数永远上不了机。
     # 【v0.4.7.4】game-accel.sh 同样每次覆盖：屏幕「游戏加速」开关不再切 Game_mode，
     #   改为调用这个脚本下发 ipset/iptables/策略路由（配置与规则在 /data/plugins/u60-game-accel）。
-    for t in ring-colors.sh font-color.sh memclean.sh hsr-mode.sh glass-mode.sh game-accel.sh; do
+    # 【v0.4.7.8】sigpage.sh 每次覆盖更新：网络页 4G/5G 制式自适应依赖它与
+    # ui/03-signal.html 的 NFSIG-* 标记配对，旧版脚本会继续误显 5G/0 值。
+    for t in ring-colors.sh font-color.sh memclean.sh hsr-mode.sh glass-mode.sh game-accel.sh sigpage.sh; do
         if [ -f "$SRC/plugin/tools/$t" ]; then
-            if [ ! -f "$D/tools/$t" ] || [ "$t" = "memclean.sh" ] || [ "$t" = "hsr-mode.sh" ] || [ "$t" = "glass-mode.sh" ] || [ "$t" = "game-accel.sh" ]; then
+            if [ ! -f "$D/tools/$t" ] || [ "$t" = "memclean.sh" ] || [ "$t" = "hsr-mode.sh" ] || [ "$t" = "glass-mode.sh" ] || [ "$t" = "game-accel.sh" ] || [ "$t" = "sigpage.sh" ]; then
                 cp -f "$SRC/plugin/tools/$t" "$D/tools/$t" && say "ADD-TOOL $t"
             fi
         fi
